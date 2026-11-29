@@ -3,11 +3,13 @@
 import { motion, useInView } from 'framer-motion';
 import { useRef } from 'react';
 import { Briefcase, GraduationCap, Signal, Cpu, MapPin, FileCheck } from 'lucide-react';
+import { roleAnchor } from '@/lib/evidence';
 import { portfolioProjects } from '@/lib/portfolioProjects';
 import { skillGroups, type SkillGroup } from '@/lib/skills';
 
 const experience = [
   {
+    slug: 'heb',
     title: 'GenAI Developer',
     company: 'H-E-B',
     period: 'Jan 2023 – Nov 2026',
@@ -16,6 +18,7 @@ const experience = [
     stack: ['Python', 'FastAPI', 'RAG'],
   },
   {
+    slug: 'microsoft',
     title: 'Software Engineer',
     company: 'Microsoft',
     period: 'Dec 2020 – Dec 2022',
@@ -129,7 +132,7 @@ export default function TheBrief() {
 
             <div className="mt-6 space-y-5">
               {experience.map((role, idx) => (
-                <div key={role.company} className="relative pl-5">
+                <div key={role.company} id={roleAnchor(role.slug)} className="relative rounded-r-xl pl-5">
                   {/* Timeline line — only between items, not after the last */}
                   {idx < experience.length - 1 && (
                     <div

@@ -47,6 +47,8 @@ export type SearchResult = {
   missing: string[];
   /* Words in the question nothing on the site supports */
   unsupported: string[];
+  /* Score of every fact, in the order given to the engine */
+  scores: number[];
   ms: number;
 };
 
@@ -160,6 +162,7 @@ type Ranked = {
 
 type IndexedFact = {
   fact: Fact;
+  position: number;
   terms: Term[];
   /* Words found only in the name of the project or employer */
   nameOnly: Set<string>;
@@ -270,6 +273,7 @@ export class SearchEngine {
 
       return {
         fact,
+        position,
         terms: unique.map((word) => this.term(word)),
         nameOnly: new Set(unique.filter((word) => !own.has(word))),
         topic: this.sentenceVector(wordsOf(fact.text)),
@@ -298,8 +302,9 @@ export class SearchEngine {
   search(question: string, options: { typing?: boolean; limit?: number } = {}): SearchResult {
     const started = performance.now();
     const limit = options.limit ?? 3;
-    const finish = (result: Omit<SearchResult, 'ms'>): SearchResult => ({
+    const finish = (result: Omit<SearchResult, 'ms' | 'scores'>, scores: number[] = []) => ({
       ...result,
+      scores,
       ms: performance.now() - started,
     });
 
@@ -341,6 +346,9 @@ export class SearchEngine {
       return finish({ kind: 'none', hits: [], missing, unsupported });
     }
 
+    const scores = this.index.map(() => 0);
+    for (const { entry, score } of ranked) scores[entry.position] = clamp(score);
+
     const chosen: typeof ranked = [];
     for (const candidate of ranked) {
       if (chosen.length >= limit) break;
@@ -355,16 +363,19 @@ export class SearchEngine {
       if (!repeated) chosen.push(candidate);
     }
 
-    return finish({
-      kind: 'found',
-      hits: chosen.map(({ entry, score }) => ({
-        fact: entry.fact,
-        score: clamp(score),
-        heat: this.heat(entry, queries),
-      })),
-      missing,
-      unsupported,
-    });
+    return finish(
+      {
+        kind: 'found',
+        hits: chosen.map(({ entry, score }) => ({
+          fact: entry.fact,
+          score: clamp(score),
+          heat: this.heat(entry, queries),
+        })),
+        missing,
+        unsupported,
+      },
+      scores,
+    );
   }
 
   /* Ungated view of a question, for training the refusal step */

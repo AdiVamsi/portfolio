@@ -3,12 +3,13 @@
 import { motion } from 'framer-motion';
 import { ArrowUpRight, BriefcaseBusiness, ChevronDown } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
+import { factAnchor, projectAnchor } from '@/lib/evidence';
 import { portfolioProjects, type PortfolioProject } from '@/lib/portfolioProjects';
 
 const highlightedProjects = portfolioProjects.filter((project) => project.featured);
 const otherProjects = portfolioProjects.filter((project) => !project.featured);
 
-const articleId = (project: PortfolioProject) => `project-${project.slug}`;
+const articleId = (project: PortfolioProject) => projectAnchor(project.slug);
 
 /* "Customer Support Copilot for SaaS Teams" -> title + audience */
 function splitName(name: string) {
@@ -119,9 +120,9 @@ function ProjectIndex({ activeSlug }: { activeSlug: string }) {
   );
 }
 
-function FlowStrip({ steps }: { steps: string[] }) {
+function FlowStrip({ slug, steps }: { slug: string; steps: string[] }) {
   return (
-    <ol className="mt-4 grid gap-0 sm:grid-cols-5">
+    <ol data-flow={slug} className="mt-4 grid gap-0 sm:grid-cols-5">
       {steps.map((step, index) => (
         <motion.li
           key={step}
@@ -137,7 +138,7 @@ function FlowStrip({ steps }: { steps: string[] }) {
               className="absolute bottom-0 left-[13px] top-7 w-px bg-[var(--accent-border)] sm:bottom-auto sm:left-7 sm:right-0 sm:top-[13px] sm:h-px sm:w-auto"
             />
           ) : null}
-          <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-border)] bg-[linear-gradient(var(--accent-dim),var(--accent-dim)),linear-gradient(#fff,#fff)] font-mono text-[11px] font-semibold text-[var(--text)]">
+          <span data-flow-node className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-border)] bg-[linear-gradient(var(--accent-dim),var(--accent-dim)),linear-gradient(#fff,#fff)] font-mono text-[11px] font-semibold text-[var(--text)]">
             {index + 1}
           </span>
           <span className="block pt-1 text-[13px] font-medium leading-5 text-[var(--text-sec)] sm:mt-2.5 sm:pt-0">
@@ -187,15 +188,19 @@ function HighlightedProject({ project, index }: { project: PortfolioProject; ind
       {project.flow ? (
         <div className="mt-7 rounded-[1.4rem] border border-[var(--accent-border)] bg-[linear-gradient(180deg,rgba(0,200,150,0.05),rgba(255,255,255,0.7))] p-5">
           <Label>How it works</Label>
-          <FlowStrip steps={project.flow} />
+          <FlowStrip slug={project.slug} steps={project.flow} />
         </div>
       ) : null}
 
       <div className="mt-7">
         <Label>Highlights</Label>
         <ul className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
-          {project.features.map((feature) => (
-            <li key={feature} className="border-l-2 border-[var(--accent-border)] pl-4 text-sm leading-6 text-[var(--text-sec)]">
+          {project.features.map((feature, position) => (
+            <li
+              key={feature}
+              id={factAnchor(`${project.slug}-${position}`)}
+              className="rounded-r-lg border-l-2 border-[var(--accent-border)] pl-4 text-sm leading-6 text-[var(--text-sec)]"
+            >
               {feature}
             </li>
           ))}
@@ -216,7 +221,10 @@ function HighlightedProject({ project, index }: { project: PortfolioProject; ind
 
 function ProjectCard({ project }: { project: PortfolioProject }) {
   return (
-    <article className="flex flex-col rounded-[1.7rem] border border-[var(--border)] bg-white/80 p-5 transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-6">
+    <article
+      id={articleId(project)}
+      className="flex flex-col rounded-[1.7rem] border border-[var(--border)] bg-white/80 p-5 transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-6"
+    >
       <p className="text-xs font-medium text-[var(--text-muted)]">
         {[project.category, project.year].filter(Boolean).join(' · ')}
       </p>
@@ -238,8 +246,12 @@ function ProjectCard({ project }: { project: PortfolioProject }) {
           />
         </summary>
         <ul className="mt-3 space-y-3">
-          {project.features.map((feature) => (
-            <li key={feature} className="border-l-2 border-[var(--accent-border)] pl-3 text-[13px] leading-5 text-[var(--text-sec)]">
+          {project.features.map((feature, position) => (
+            <li
+              key={feature}
+              id={factAnchor(`${project.slug}-${position}`)}
+              className="rounded-r-lg border-l-2 border-[var(--accent-border)] pl-3 text-[13px] leading-5 text-[var(--text-sec)]"
+            >
               {feature}
             </li>
           ))}
