@@ -1110,12 +1110,24 @@ button:focus-visible {
   background: linear-gradient(#fff 62%, rgba(255, 255, 255, 0));
 }
 
+.mind-portrait,
+.mind-speaker {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
 .mind-portrait {
   width: 5rem;
   height: 5rem;
 }
 
 .mind-hero {
+  /* Where the rim of the dial sits while an answer is shown */
+  --rim: clamp(5.9rem, 13.4svh, 7.9rem);
+
   position: relative;
   z-index: 10;
   display: flex;
@@ -1123,11 +1135,9 @@ button:focus-visible {
   min-height: 100svh;
   flex-direction: column;
   align-items: center;
-  padding: 2.25rem 1rem 4rem;
-}
-
-.mind-hero:not([data-active='true']) {
   justify-content: safe center;
+  overflow-x: clip;
+  padding: 2.25rem 1rem 4rem;
 }
 
 .mind-column {
@@ -1158,32 +1168,283 @@ button:focus-visible {
   margin: 0.75rem auto 0;
 }
 
-/* The folded dial takes over as the border */
-.mind-hero[data-active='true'] .mind-form {
+.mind-form {
+  margin-top: 2rem;
+}
+
+.mind-box {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  border: 1px solid var(--border-accent);
+  border-radius: 1rem;
+  background: #fff;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.mind-box:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(0, 200, 150, 0.1);
+}
+
+.mind-send {
+  display: inline-flex;
+  height: 2.1rem;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 0.65rem;
+  background: rgba(0, 200, 150, 0.13);
+  padding: 0 0.7rem;
+  color: var(--text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  transition: background-color 0.2s ease;
+}
+
+.mind-send:hover { background: rgba(0, 200, 150, 0.24); }
+
+.mind-send:disabled {
   border-color: transparent;
+  background: transparent;
+  color: var(--text-faint);
 }
 
-.mind-hero[data-active='true'] .mind-intro,
-.mind-hero[data-asking='true'] .mind-rest {
-  display: none;
+.mind-send__label { display: none; }
+
+@media (hover: hover) {
+  .mind-send:not(:disabled) .mind-send__label { display: inline; }
 }
 
-.mind-hero[data-active='true'] {
-  padding-top: 3.25rem;
+/* ---------- the answer ---------- */
+
+.mind-hero[data-mode='answer'] {
+  justify-content: flex-start;
+  padding-block: 0 1.5rem;
+}
+
+.mind-hero[data-mode='answer'] .mind-column {
+  display: flex;
+  max-width: 62rem;
+  flex: 1;
+  flex-direction: column;
+}
+
+.mind-stage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  padding-top: var(--rim);
+}
+
+/* From the rim to the one who is speaking */
+.mind-needle {
+  width: 2px;
+  height: clamp(1.5rem, 4svh, 2.4rem);
+  border-radius: 2px;
+  background: var(--accent);
+  transform-origin: top;
+  animation: mind-needle 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) 0.55s backwards;
+}
+
+@keyframes mind-needle {
+  from { transform: scaleY(0); }
+}
+
+.mind-speaker {
+  width: 3rem;
+  height: 3rem;
+  cursor: pointer;
+  box-shadow: 0 6px 22px rgba(0, 200, 150, 0.16);
+}
+
+/* Grab the rim and turn it */
+.mind-turn {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1;
+  height: calc(var(--rim) + 0.6rem);
+  border-radius: 0.5rem;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.mind-turn:active { cursor: grabbing; }
+
+.mind-turn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -6px;
+}
+
+.mind-reply {
+  display: flex;
+  width: 100%;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+}
+
+.mind-question {
+  display: inline-flex;
+  min-height: 1.4em;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: clamp(0.8rem, 2svh, 1.25rem);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+
+.mind-question button {
+  border-radius: 999px;
+  padding: 0.2rem;
+  color: var(--text-faint);
+  transition: color 0.2s ease;
+}
+
+.mind-question button:hover { color: var(--text); }
+
+.mind-main {
+  max-width: 21em;
+  margin-top: clamp(0.8rem, 3.4svh, 2.1rem);
+  color: var(--text);
+  font-size: clamp(1.55rem, min(0.8rem + 2.6vw, 6svh), 3.7rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.17;
+  text-wrap: balance;
+}
+
+.mind-main[data-length='short'] {
+  font-size: clamp(1.8rem, min(0.9rem + 3.4vw, 7.2svh), 4.6rem);
+  line-height: 1.12;
+}
+
+.mind-main[data-length='long'] {
+  max-width: 25em;
+  font-size: clamp(1.3rem, min(0.75rem + 1.9vw, 4.6svh), 2.9rem);
+  line-height: 1.25;
+}
+
+.mind-source {
+  margin-top: 0.85rem;
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+
+.mind-source a { color: var(--text-muted); }
+
+.mind-source a:hover { color: var(--text); }
+
+.mind-answer[data-state='flying'] + .mind-source { opacity: 0; }
+
+.mind-answer[data-state='landed'] + .mind-source { animation: mind-appear 0.5s ease backwards; }
+
+.mind-others {
+  display: grid;
+  width: 100%;
+  max-width: 52rem;
+  gap: 1.5rem 3.5rem;
+  margin-top: clamp(1.4rem, 6svh, 3.9rem);
+  text-align: left;
+}
+
+.mind-other {
+  color: var(--text-sec);
+  font-size: clamp(0.975rem, 0.85rem + 0.22vw, 1.125rem);
+  font-weight: 500;
+  line-height: 1.6;
+}
+
+.mind-others .mind-source { margin-top: 0.4rem; }
+
+@media (min-width: 720px) {
+  .mind-others[data-count='2'] { grid-template-columns: 1fr 1fr; }
+  .mind-others[data-count='1'] { max-width: 30rem; text-align: center; }
+}
+
+.mind-aside {
+  margin-top: 0.8rem;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+/* Nothing on the dial to fly in: the words simply arrive once it has stopped */
+.mind-refusal {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: mind-appear 0.6s ease 0.95s backwards;
+}
+
+.mind-mail {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+  border: 1px solid var(--accent-border);
+  border-radius: 999px;
+  background: var(--accent-dim);
+  padding: 0.55rem 1.1rem;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+/* The name of whatever the dial is passing */
+.mind-station {
+  min-height: 1.2em;
+  margin-top: clamp(0.8rem, 3.4svh, 2.1rem);
+  color: var(--text-faint);
+  font-size: clamp(1.55rem, min(0.8rem + 2.6vw, 6svh), 3.7rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  line-height: 1.17;
+}
+
+.mind-hero[data-mode='answer'] .mind-form {
+  width: 100%;
+  max-width: 36rem;
+  margin: clamp(1.6rem, 4svh, 2.6rem) auto 0;
+}
+
+.mind-foot {
+  display: flex;
+  min-height: 1.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 1.4rem;
+  margin-top: 0.9rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  animation: mind-appear 0.5s ease 0.8s backwards;
+}
+
+.mind-foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-weight: 500;
+  transition: color 0.2s ease;
+}
+
+.mind-foot button:hover { color: var(--text); }
+
+@keyframes mind-appear {
+  from { opacity: 0; transform: translateY(6px); }
 }
 
 /* Large screens: the dial goes round the whole hero */
 @media (min-width: 900px) and (min-height: 600px) {
-  .mind-hero:not([data-active='true']) {
+  .mind-hero[data-mode='rest'] {
     padding-block: 1rem;
   }
 
-  .mind-column {
+  .mind-hero[data-mode='rest'] .mind-column {
     max-width: min(42rem, 72svh);
-  }
-
-  .mind-hero[data-active='true'] .mind-column {
-    max-width: 42rem;
   }
 
   .mind-dial-large {
@@ -1208,13 +1469,8 @@ button:focus-visible {
     margin: 0;
   }
 
-  .mind-hero[data-active='true'] .mind-intro {
-    display: block;
-  }
-
   /* Short windows: less inside the circle */
   @media (max-height: 820px) {
-    .mind-stats { display: none; }
     .mind-portrait { width: 4.5rem; height: 4.5rem; }
     .mind-form { margin-top: 1.4rem; }
     .mind-status { margin-top: 1rem; }
@@ -1229,15 +1485,16 @@ button:focus-visible {
     .mind-title { font-size: 0.9375rem; line-height: 1.5; }
     .mind-place { display: none; }
   }
-
-  .mind-hero[data-active='true'] {
-    padding-top: max(3.25rem, 8svh);
-  }
 }
 
 .mind-word {
   display: inline-block;
   border-radius: 0.2em;
+}
+
+/* Pointing at a word raises its line on the dial */
+@media (hover: hover) {
+  .mind-answer[data-state='landed'] .mind-word:hover { color: #007a5c; }
 }
 
 /* Words are drawn by the dial until they land */
@@ -1252,12 +1509,12 @@ button:focus-visible {
   );
   background-position: 0 88%;
   background-repeat: no-repeat;
-  background-size: 100% 42%;
+  background-size: 100% 36%;
   transition: background-size 0.5s ease 0.1s;
 }
 
 .mind-answer[data-state='flying'] .mind-word--lit {
-  background-size: 0 42%;
+  background-size: 0 36%;
 }
 
 .evidence-flash {
@@ -1271,4 +1528,11 @@ button:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .mind-word--lit { transition: none; }
+
+  .mind-needle,
+  .mind-refusal,
+  .mind-foot,
+  .mind-answer[data-state='landed'] + .mind-source {
+    animation: none;
+  }
 }

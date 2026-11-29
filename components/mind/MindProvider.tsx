@@ -26,9 +26,6 @@ type MindValue = {
   still: boolean;
   /* Load the search now instead of waiting for the browser to be idle */
   wake: () => void;
-  /* Duration of the latest search on this device */
-  lastMs: number | null;
-  reportMs: (ms: number) => void;
 };
 
 const MindContext = createContext<MindValue | null>(null);
@@ -70,7 +67,6 @@ export default function MindProvider({ children }: { children: ReactNode }) {
   const [engine, setEngine] = useState<SearchEngine | null>(null);
   const [status, setStatus] = useState<MindStatus>('waking');
   const [still, setStill] = useState(false);
-  const [lastMs, setLastMs] = useState<number | null>(null);
 
   /* The dial */
   useEffect(() => {
@@ -80,7 +76,11 @@ export default function MindProvider({ children }: { children: ReactNode }) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     let created: MindDial;
     try {
-      created = new MindDial(canvas, dialFacts, { still: reduced, order: groupOrder });
+      created = new MindDial(canvas, dialFacts, {
+        still: reduced,
+        order: groupOrder,
+        opening: Math.max(0, facts.findIndex((fact) => fact.id === 'summary')),
+      });
     } catch {
       return;
     }
@@ -171,8 +171,8 @@ export default function MindProvider({ children }: { children: ReactNode }) {
   }, [dial, engine]);
 
   const value = useMemo(
-    () => ({ status, engine, dial, still, wake, lastMs, reportMs: setLastMs }),
-    [status, engine, dial, still, wake, lastMs],
+    () => ({ status, engine, dial, still, wake }),
+    [status, engine, dial, still, wake],
   );
 
   return (

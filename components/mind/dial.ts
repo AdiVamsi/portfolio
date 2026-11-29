@@ -1,9 +1,10 @@
 /*
  * The dial: one line of words that reshapes itself.
  *
- * Every tick is one word of one fact. At rest the ticks form a circle around the introduction.
- * While someone asks, the circle folds into a frame around the question box and matching words
- * fly off it into the answer. On scroll it unrolls into a ruler that marks what is being read.
+ * Every tick is one word of one fact. The page opens close up, where the words can be read, and
+ * pulls back until they are ticks in a circle around the introduction. Ask something and the view
+ * dives in again, the dial turns until the answer is under the needle, and its words drop off the
+ * line into a sentence. On scroll the line flattens into a ruler that marks what is being read.
  * Plain canvas, no React.
  */
 
@@ -13,14 +14,22 @@ export type Box = { left: number; top: number; width: number; height: number };
 
 export type DialFact = { words: string[]; group: string; project?: string };
 
-/* Where the circle and the frame currently are, in viewport pixels */
-export type Stage = { circle: { x: number; y: number; r: number }; frame: Box };
+/* Where things are, in viewport pixels: the circle, the tip of the needle, the portrait the
+ * words come from, and the question box */
+export type Stage = {
+  circle: { x: number; y: number; r: number };
+  needle: Point;
+  speaker: Point;
+  box: Box;
+};
 
 export type Assembly = {
   fact: number;
   /* Centre of each word in page pixels, in reading order */
   words: Point[];
   font: string;
+  size: number;
+  spacing: string;
   ink: string;
   onTakeoff: () => void;
   onLanded: () => void;
@@ -29,9 +38,29 @@ export type Assembly = {
 /* A project pipeline near the screen, in viewport pixels */
 export type Flow = { project: string; nodes: Point[] };
 
-type Landing = Assembly & { since: number; landed: boolean };
+type Landing = Assembly & {
+  order: number;
+  since: number;
+  launched: number | null;
+  landed: boolean;
+};
 
 type Comet = { word: string; along: number; speed: number; node: number };
+
+/* The line, described from the point under the needle outwards */
+type Line = {
+  x: number;
+  y: number;
+  bend: number;
+  /* Pixels per word under the needle, and far from it */
+  near: number;
+  far: number;
+  /* How far the view has dived in, and how far the line has flattened */
+  dive: number;
+  flat: number;
+};
+
+type Pose = { x: number; y: number; nx: number; ny: number; lens: number };
 
 const TICK = 0;
 const FLY = 1;
@@ -43,15 +72,29 @@ const INK = [10, 10, 10];
 const REST = [178, 187, 184];
 
 const STRENGTHS = 10;
-/* The folded dial is the border of the question box */
-const FRAME_RADIUS = 16;
 const RULER_Y = 19;
 const SECONDS_PER_TURN = 60;
+const DIVE_SECONDS = 0.85;
+const RISE_SECONDS = 0.8;
+/* The opening: a moment close up, then out to the circle */
+const OPENING_PAUSE = 0.8;
+const OPENING_SECONDS = 1.5;
+const TAP_SECONDS = 0.85;
+/* Longest wait for the dial before an answer is simply shown */
+const PATIENCE = 2.6;
 
 const clamp = (value: number, low = 0, high = 1) => Math.max(low, Math.min(high, value));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+/* Between two sizes, in proportion */
+const scale = (a: number, b: number, t: number) => a ** (1 - t) * b ** t;
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const settle = (t: number) => 1 - (1 - t) ** 3;
+const gentle = (t: number) => t * t * (3 - 2 * t);
+/* Swings a little past the end and comes back */
+const swing = (t: number) => 1 + 2.4 * (t - 1) ** 3 + 1.4 * (t - 1) ** 2;
 const rgba = (rgb: number[], alpha: number) => `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${alpha})`;
+const between = (a: number[], b: number[], t: number) =>
+  a.map((value, i) => Math.round(mix(value, b[i], t)));
 
 /* Shortest way round between two positions on a closed line */
 const apart = (a: number, b: number) => {
@@ -76,22 +119,15 @@ export class MindDial {
   private readonly fact: Uint16Array;
   private readonly word: string[];
   private readonly u: Float32Array;
-  private readonly cos: Float32Array;
-  private readonly sin: Float32Array;
   private readonly size: Float32Array;
-  private readonly frameX: Float32Array;
-  private readonly frameY: Float32Array;
-  private readonly frameNx: Float32Array;
-  private readonly frameNy: Float32Array;
-  private readonly x: Float32Array;
-  private readonly y: Float32Array;
-  private readonly vx: Float32Array;
-  private readonly vy: Float32Array;
-  private readonly tx: Float32Array;
-  private readonly ty: Float32Array;
-  private readonly wait: Float32Array;
-  private readonly morph: Float32Array;
   private readonly mode: Uint8Array;
+  /* A flight: where it starts, how it is turned and sized, when, and for how long */
+  private readonly startX: Float32Array;
+  private readonly startY: Float32Array;
+  private readonly startAngle: Float32Array;
+  private readonly startSize: Float32Array;
+  private readonly startTime: Float32Array;
+  private readonly duration: Float32Array;
 
   /* One entry per fact */
   private readonly from: Float32Array;
@@ -102,20 +138,47 @@ export class MindDial {
   private readonly goalLift: Float32Array;
   private readonly read: Float32Array;
   private readonly goalRead: Float32Array;
-  private readonly fonts: string[] = [];
-  private readonly inks: string[] = [];
-  private readonly baseline = new Map<string, number>();
+  private readonly chosen: Float32Array;
+  private readonly goalChosen: Float32Array;
 
   private readonly groups: Array<{ name: string; from: number; until: number; read: number }> = [];
+  /* Facts in the order they run round the dial */
+  private readonly sequence: number[] = [];
+  /* Length of the whole line, counted in words */
+  private readonly span: number;
+
   private readonly landings = new Map<number, Landing>();
+  private readonly leaving = new Map<number, Landing>();
+  private answerKey: number | null = null;
 
   private stage: () => Stage | null = () => null;
   private flows: () => Flow[] = () => [];
+  private passing: (fact: number) => void = () => {};
+  private arriving: () => void = () => {};
   private now: Stage | null = null;
-  private framed = { width: 0, height: 0 };
+  private readonly line: Line = { x: 0, y: 0, bend: 0, near: 1, far: 1, dive: 0, flat: 0 };
+  private readonly spot: Pose = { x: 0, y: 0, nx: 0, ny: -1, lens: 0 };
 
-  private fold = 0;
-  private goalFold = 0;
+  /* Words under the needle: how far apart, how large, and how many */
+  private near = 14;
+  private far = 4.2;
+  private lens = 30;
+  private print = 10.5;
+  private reach = 1300;
+
+  /* Seconds into the opening, or null once it is over */
+  private opening: number | null = null;
+  private openingTurn = 0.5;
+  private zoom = 0;
+  private goalZoom = 0;
+  /* The place on the line that is under the needle, in turns */
+  private turn = 0.5;
+  private goalTurn = 0.5;
+  private spin = 0;
+  private held = false;
+  private heldAt = 0;
+  private passed = -1;
+
   private unroll = 0;
   private flat = 0;
   private goalFlat = 0;
@@ -123,8 +186,11 @@ export class MindDial {
   private goalAsked = 0;
   private drawn = 0;
   private wave: number | null = null;
+  private taps: number[] = [];
   private pointer: Point | null = null;
   private hovered = -1;
+  /* The word of an answer under the pointer */
+  private touched = -1;
   private clear: Box[] = [];
 
   private spokenFact = -1;
@@ -135,6 +201,7 @@ export class MindDial {
   private readonly pulses = new Map<string, number[]>();
 
   private family = 'sans-serif';
+  private readonly baseline = new Map<string, number>();
   private handle = 0;
   private last = 0;
   private time = 0;
@@ -143,11 +210,12 @@ export class MindDial {
   private lastScroll = -1;
   private dirty = true;
   private painted = false;
+  private flying = 0;
 
   constructor(
     canvas: HTMLCanvasElement,
     facts: DialFact[],
-    options: { still: boolean; order: string[] },
+    options: { still: boolean; order: string[]; opening: number },
   ) {
     const context = canvas.getContext('2d');
     if (!context) throw new Error('Canvas is unavailable');
@@ -162,26 +230,15 @@ export class MindDial {
     this.fact = new Uint16Array(total);
     this.word = new Array<string>(total);
     this.first = new Array<number>(facts.length).fill(0);
-    [this.u, this.cos, this.sin, this.size] = [floats(), floats(), floats(), floats()];
-    [this.frameX, this.frameY, this.frameNx, this.frameNy] = [
-      floats(),
-      floats(),
-      floats(),
-      floats(),
-    ];
-    [this.x, this.y, this.vx, this.vy] = [floats(), floats(), floats(), floats()];
-    [this.tx, this.ty, this.wait, this.morph] = [floats(), floats(), floats(), floats()];
     this.mode = new Uint8Array(total);
-    [this.from, this.until, this.lift, this.goalLift] = [
-      perFact(),
-      perFact(),
-      perFact(),
-      perFact(),
-    ];
-    this.heat = perFact();
-    this.goalHeat = perFact();
-    this.read = perFact();
-    this.goalRead = perFact();
+    [this.u, this.size] = [floats(), floats()];
+    [this.startX, this.startY, this.startAngle] = [floats(), floats(), floats()];
+    [this.startSize, this.startTime, this.duration] = [floats(), floats(), floats()];
+    [this.from, this.until] = [perFact(), perFact()];
+    [this.heat, this.goalHeat] = [perFact(), perFact()];
+    [this.lift, this.goalLift] = [perFact(), perFact()];
+    [this.read, this.goalRead] = [perFact(), perFact()];
+    [this.chosen, this.goalChosen] = [perFact(), perFact()];
 
     /* Words keep their place in the arrays by fact; the order round the dial is by group */
     let next = 0;
@@ -195,44 +252,44 @@ export class MindDial {
       next += item.words.length;
     });
 
-    const WORD = 1;
     const BETWEEN_FACTS = 1.6;
     const BETWEEN_GROUPS = 9;
     const sequence = options.order.map((name) => ({
       name,
       members: facts.map((_, f) => f).filter((f) => facts[f].group === name),
     }));
-    const span = sequence.reduce(
+    this.span = sequence.reduce(
       (sum, { members }) =>
         sum +
         BETWEEN_GROUPS +
-        members.reduce((inner, f) => inner + facts[f].words.length * WORD + BETWEEN_FACTS, 0),
+        members.reduce((inner, f) => inner + facts[f].words.length + BETWEEN_FACTS, 0),
       0,
     );
     let at = BETWEEN_GROUPS / 2;
     for (const { name, members } of sequence) {
-      const start = at / span;
+      const start = at / this.span;
       for (const f of members) {
-        this.from[f] = at / span;
+        this.sequence.push(f);
+        this.from[f] = at / this.span;
         for (let k = 0; k < facts[f].words.length; k++) {
-          const i = this.first[f] + k;
-          this.u[i] = (at + 0.5) / span;
-          /* Starts at six o'clock and runs clockwise, so it opens at the bottom */
-          const angle = Math.PI / 2 + this.u[i] * Math.PI * 2;
-          this.cos[i] = Math.cos(angle);
-          this.sin[i] = Math.sin(angle);
-          at += WORD;
+          this.u[this.first[f] + k] = (at + 0.5) / this.span;
+          at += 1;
         }
-        this.until[f] = at / span;
+        this.until[f] = at / this.span;
         at += BETWEEN_FACTS;
       }
-      this.groups.push({ name, from: start, until: at / span, read: 0 });
+      this.groups.push({ name, from: start, until: at / this.span, read: 0 });
       at += BETWEEN_GROUPS;
     }
-  }
 
-  get words(): number {
-    return this.count;
+    if (!this.still) {
+      this.opening = 0;
+      this.openingTurn = this.middle(options.opening);
+      this.turn = this.openingTurn;
+      this.zoom = 1;
+      this.chosen[options.opening] = 1;
+      this.goalChosen[options.opening] = 1;
+    }
   }
 
   /* ---------- lifecycle ---------- */
@@ -254,6 +311,7 @@ export class MindDial {
 
   resize(width: number, height: number): void {
     const { canvas } = this.context;
+    const roomy = width >= 700;
     this.width = width;
     this.height = height;
     this.density = Math.min(window.devicePixelRatio || 1, 2);
@@ -261,6 +319,11 @@ export class MindDial {
     canvas.height = Math.round(height * this.density);
     this.family = getComputedStyle(canvas).fontFamily;
     this.baseline.clear();
+    this.near = roomy ? 14 : 12.5;
+    this.far = roomy ? 4.2 : 3.8;
+    this.lens = roomy ? 30 : 15;
+    this.print = roomy ? 10.5 : 10;
+    this.reach = Math.max(560, width * 0.9);
     this.dirty = true;
   }
 
@@ -273,9 +336,21 @@ export class MindDial {
     this.flows = read;
   }
 
-  /* Fold into the frame around the question box, or open back into the dial */
-  setAsking(value: boolean): void {
-    this.goalFold = value ? 1 : 0;
+  /* Called with each fact that goes by while the dial is turned by hand */
+  setPassing(report: (fact: number) => void): void {
+    this.passing = report;
+  }
+
+  /* Called when the dial has stopped at an answer */
+  setArriving(report: () => void): void {
+    this.arriving = report;
+  }
+
+  /* Raise the line of one word of an answer, or none */
+  touch(f: number, word: number): void {
+    const i = f < 0 ? -1 : this.first[f] + word;
+    if (i === this.touched) return;
+    this.touched = i;
     this.dirty = true;
   }
 
@@ -286,11 +361,6 @@ export class MindDial {
     for (let f = 0; f < this.facts.length; f++) {
       this.goalHeat[f] = scores ? clamp((scores[f] ?? 0) / top) ** 2.8 : 0;
     }
-    this.dirty = true;
-  }
-
-  setRefused(value: boolean): void {
-    this.goalFlat = value ? 1 : 0;
     this.dirty = true;
   }
 
@@ -327,11 +397,156 @@ export class MindDial {
     if (!this.still) this.wave = this.time;
   }
 
-  /* ---------- finding facts on the dial ---------- */
+  /* A key was pressed: the line listens */
+  tap(): void {
+    if (this.still) return;
+    this.taps = [...this.taps.slice(-7), this.time];
+    this.dirty = true;
+  }
+
+  /* ---------- turning ---------- */
+
+  /* Dive into the rim and turn to a fact, or to an empty stretch when there is none */
+  dive(f: number | null): void {
+    const entering = this.goalZoom === 0;
+    this.opening = null;
+    this.goalZoom = 1;
+    this.goalFlat = f === null ? 1 : 0;
+    this.choose(f ?? -1);
+    this.aim(f === null ? this.emptyPlace() : this.middle(f), entering ? 0.34 : 0.1);
+  }
+
+  /* Turn to another fact without changing anything else */
+  turnTo(f: number): void {
+    this.choose(f);
+    this.aim(this.middle(f), 0);
+  }
+
+  /* Back out to the circle */
+  surface(): void {
+    if (this.opening !== null) return;
+    this.goalZoom = 0;
+    this.goalFlat = 0;
+    this.choose(-1);
+    this.aim(0.5, 0);
+  }
+
+  grab(): void {
+    this.held = true;
+    this.spin = 0;
+    this.heldAt = performance.now();
+    this.passed = this.nearest(this.turn);
+    this.goalFlat = 0;
+    this.choose(this.passed);
+    this.passing(this.passed);
+  }
+
+  drag(dx: number): void {
+    if (!this.held) return;
+    const now = performance.now();
+    const step = -dx / (mix(this.far, this.near, 0.6) * this.span);
+    const seconds = Math.max(0.004, (now - this.heldAt) / 1000);
+    this.heldAt = now;
+    this.turn += step;
+    this.goalTurn = this.turn;
+    this.spin = mix(this.spin, step / seconds, 0.4);
+    const f = this.nearest(this.turn);
+    if (f !== this.passed) {
+      this.passed = f;
+      this.choose(f);
+      this.passing(f);
+    }
+    this.dirty = true;
+  }
+
+  /* Let the dial run on and stop at a fact. Returns the fact. */
+  letGo(): number {
+    const resting = performance.now() - this.heldAt > 90;
+    this.held = false;
+    this.spin = resting ? 0 : clamp(this.spin, -0.7, 0.7);
+    const ahead = this.turn + this.spin * 0.28;
+    const f = this.nearest(ahead);
+    this.choose(f);
+    this.goalTurn = this.middle(f) + Math.round(ahead - this.middle(f));
+    return f;
+  }
+
+  /* The fact before or after another round the dial */
+  neighbour(f: number, step: number): number {
+    const { length } = this.sequence;
+    return this.sequence[(this.sequence.indexOf(f) + step + length) % length];
+  }
+
+  positionOf(f: number): number {
+    return this.sequence.indexOf(f) + 1;
+  }
+
+  /* The fact closest to a point while dived in */
+  factNear(point: Point): number {
+    let best = -1;
+    let least = Infinity;
+    for (let i = 0; i < this.count; i++) {
+      const pose = this.pose(i);
+      if (!pose) continue;
+      const d = Math.abs(pose.x - point.x) + Math.abs(pose.y - point.y) * 0.1;
+      if (d < least) [least, best] = [d, this.fact[i]];
+    }
+    return best;
+  }
+
+  private choose(f: number): void {
+    this.goalChosen.fill(0);
+    if (f >= 0) this.goalChosen[f] = 1;
+    this.dirty = true;
+  }
+
+  private middle(f: number): number {
+    return (this.from[f] + this.until[f]) / 2;
+  }
+
+  private nearest(turn: number): number {
+    return this.sequence.reduce((best, f) =>
+      apart(this.middle(f), turn) < apart(this.middle(best), turn) ? f : best,
+    );
+  }
+
+  /* A gap between two groups, some way round from here */
+  private emptyPlace(): number {
+    const gaps = this.groups.map(({ until }, g) => {
+      const next = this.groups[g + 1]?.from ?? this.groups[0].from + 1;
+      return (until + next) / 2;
+    });
+    return gaps.reduce((best, gap) =>
+      Math.abs(apart(gap, this.turn) - 0.3) < Math.abs(apart(best, this.turn) - 0.3) ? gap : best,
+    );
+  }
+
+  /* Turn to a place by the shortest way that is still a proper turn */
+  private aim(at: number, least: number): void {
+    const base = at + Math.round(this.turn - at);
+    const ways = [base - 1, base, base + 1].filter((goal) => Math.abs(goal - this.turn) >= least);
+    this.goalTurn = ways.reduce(
+      (best, goal) => (Math.abs(goal - this.turn) < Math.abs(best - this.turn) ? goal : best),
+      ways[0] ?? base,
+    );
+    this.dirty = true;
+  }
+
+  /* Close enough to its place for the answer to come off */
+  private settled(): boolean {
+    return (
+      !this.held &&
+      this.zoom > 0.88 &&
+      Math.abs(this.goalTurn - this.turn) * this.span < 2.2 &&
+      Math.abs(this.spin) * this.span < 40
+    );
+  }
+
+  /* ---------- finding facts on the circle ---------- */
 
   /* The fact under a viewport point, if the pointer is on the line */
   factAt(point: Point, reach: number): number {
-    if (!this.now || this.fold > 0.2 || this.unroll > 0.2) return -1;
+    if (!this.now || this.zoom > 0.1 || this.unroll > 0.2) return -1;
     const { x, y, r } = this.now.circle;
     const distance = Math.hypot(point.x - x, point.y - y);
     if (distance < r - reach || distance > r + reach + 16) return -1;
@@ -343,10 +558,10 @@ export class MindDial {
     return -1;
   }
 
-  /* The middle of a fact on the dial and the direction pointing away from it */
+  /* The middle of a fact on the circle and the direction pointing away from it */
   placeOf(f: number): { x: number; y: number; nx: number; ny: number } | null {
     if (!this.now) return null;
-    const angle = Math.PI / 2 + ((this.from[f] + this.until[f]) / 2) * Math.PI * 2;
+    const angle = Math.PI / 2 + this.middle(f) * Math.PI * 2;
     const { x, y, r } = this.now.circle;
     const nx = Math.cos(angle);
     const ny = Math.sin(angle);
@@ -355,165 +570,206 @@ export class MindDial {
 
   /* ---------- words into sentences ---------- */
 
-  assemble(list: Assembly[]): void {
-    const next = new Set(list.map((item) => item.fact));
-    for (const f of [...this.landings.keys()]) if (!next.has(f)) this.release(f);
-
-    const scroll = window.scrollY;
-    for (const item of list) {
+  /* Show these sentences. The same key means the same answer, perhaps laid out again. */
+  assemble(key: number | null, list: Assembly[]): void {
+    if (key !== this.answerKey) {
+      for (const f of [...this.landings.keys()]) this.release(f);
+      this.answerKey = key;
+    }
+    list.forEach((item, order) => {
       const before = this.landings.get(item.fact);
-      this.fonts[item.fact] = item.font;
-      this.inks[item.fact] = item.ink;
-      const start = this.first[item.fact];
-
-      if (this.still) {
-        this.landings.set(item.fact, { ...item, since: this.time, landed: true });
-        for (let k = 0; k < item.words.length; k++) this.mode[start + k] = FLY;
-        item.onLanded();
-        continue;
-      }
-
-      /* Already sitting exactly there */
-      const unmoved =
-        before?.words.length === item.words.length &&
-        before.words.every(
-          (point, k) =>
-            Math.abs(point.x - item.words[k].x) < 0.5 && Math.abs(point.y - item.words[k].y) < 0.5,
-        );
-      if (before && unmoved) {
-        this.landings.set(item.fact, { ...item, since: before.since, landed: before.landed });
+      if (before) {
+        Object.assign(before, item);
         if (before.landed) item.onLanded();
         else item.onTakeoff();
-        continue;
+        return;
       }
-
-      item.onTakeoff();
-      item.words.forEach((target, k) => {
-        const i = start + k;
-        if (before?.landed) {
-          this.x[i] = before.words[k]?.x ?? this.x[i];
-          this.y[i] = before.words[k]?.y ?? this.y[i];
-          this.vx[i] = 0;
-          this.vy[i] = 0;
-        } else if (!before) {
-          if (this.mode[i] === TICK) {
-            const pose = this.pose(i);
-            this.x[i] = pose ? pose.x + pose.nx * 8 : target.x;
-            this.y[i] = pose ? pose.y + pose.ny * 8 + scroll : target.y;
-            /* Spring off the line before turning towards the sentence */
-            const kick = 260 + (k % 5) * 46;
-            this.vx[i] = (pose?.nx ?? 0) * kick;
-            this.vy[i] = (pose?.ny ?? 0) * kick;
-            this.morph[i] = 0;
-          }
-        }
-        this.mode[i] = FLY;
-        this.tx[i] = target.x;
-        this.ty[i] = target.y;
-        this.wait[i] = before ? 0 : k * 0.012;
-      });
-      this.landings.set(item.fact, { ...item, since: this.time, landed: false });
-    }
+      const landing = { ...item, order, since: this.time, launched: null, landed: this.still };
+      this.landings.set(item.fact, landing);
+      if (this.still) item.onLanded();
+      else item.onTakeoff();
+    });
     this.dirty = true;
   }
 
+  private launch(landing: Landing): void {
+    landing.launched = this.time;
+    if (landing.order === 0) {
+      this.arriving();
+      this.drop(landing);
+    } else {
+      this.slide(landing);
+    }
+    this.leaving.delete(landing.fact);
+  }
+
+  /* The answer falls off the line under the needle, one written line at a time */
+  private drop(landing: Landing): void {
+    const scroll = window.scrollY;
+    const lines = linesOf(landing.words);
+    const pace = Math.min(0.11, 0.42 / lines.length);
+    lines.forEach((line, row) => {
+      line.forEach((k, place) => {
+        const i = this.first[landing.fact] + k;
+        const pose = this.pose(i);
+        const out = 14 + this.word[i].length * this.print * 0.27;
+        this.startX[i] = clamp(pose ? pose.x + pose.nx * out : this.line.x, -90, this.width + 90);
+        this.startY[i] = Math.max(-30, pose ? pose.y + pose.ny * out : this.line.y) + scroll;
+        this.startAngle[i] = pose ? Math.atan2(pose.ny, pose.nx) : -Math.PI / 2;
+        this.startSize[i] = this.print / landing.size;
+        this.startTime[i] = this.time + row * pace + place * 0.012;
+        this.duration[i] = 0.82;
+        this.mode[i] = FLY;
+      });
+    });
+  }
+
+  /* Supporting lines peel in from the two ends of the arc */
+  private slide(landing: Landing): void {
+    const { line, width } = this;
+    const scroll = window.scrollY;
+    const middle = landing.words.reduce((sum, { x }) => sum + x, 0) / landing.words.length;
+    const turned = this.middle(landing.fact) - this.turn;
+    const centred = Math.abs(middle - width / 2) < 40;
+    const left = centred ? turned - Math.round(turned) < 0 : middle < width / 2;
+    const side = left ? -1 : 1;
+    const lean = side * Math.asin(clamp((width / 2) * line.bend, 0, 0.95));
+    const edge = left ? -50 : width + 50;
+    const height = line.y + (1 - Math.cos(lean)) / Math.max(line.bend, 1e-5);
+
+    linesOf(landing.words).forEach((written, row) => {
+      const lead = landing.words[written[left ? written.length - 1 : 0]].x;
+      written.forEach((k) => {
+        const i = this.first[landing.fact] + k;
+        const behind = (landing.words[k].x - lead) * 0.7;
+        this.startX[i] = edge + behind * Math.cos(lean);
+        this.startY[i] = height + behind * Math.sin(lean) + scroll;
+        this.startAngle[i] = lean;
+        this.startSize[i] = this.print / landing.size;
+        this.startTime[i] = this.time + row * 0.08 + Math.abs(behind) * 0.0002;
+        this.duration[i] = 0.72;
+        this.mode[i] = FLY;
+      });
+    });
+  }
+
+  /* The last answer goes back the way it came */
   private release(f: number): void {
     const landing = this.landings.get(f);
     this.landings.delete(f);
     if (!landing) return;
-    const start = this.first[f];
+    const speaker = this.now?.speaker ?? this.line;
     landing.words.forEach((target, k) => {
-      const i = start + k;
-      if (landing.landed) {
-        this.x[i] = target.x;
-        this.y[i] = target.y;
-        this.vx[i] = 0;
-        this.vy[i] = 0;
-        this.morph[i] = 1;
+      const i = this.first[f] + k;
+      const seen = landing.landed ? { ...target, angle: 0, size: 1 } : this.flight(i, landing);
+      if (this.still || landing.launched === null || !seen) {
+        this.mode[i] = TICK;
+        return;
       }
-      this.mode[i] = this.still ? TICK : HOME;
-      this.wait[i] = this.still ? 0 : (k % 7) * 0.012;
+      const distance = Math.hypot(seen.x - speaker.x, seen.y - window.scrollY - speaker.y);
+      this.startX[i] = seen.x;
+      this.startY[i] = seen.y;
+      this.startAngle[i] = seen.angle;
+      this.startSize[i] = seen.size;
+      this.startTime[i] = this.time + Math.min(0.16, distance * 0.00024);
+      this.duration[i] = 0.34;
+      this.mode[i] = HOME;
     });
+    if (!this.still) this.leaving.set(f, landing);
+  }
+
+  /* Where a flying word is now, in page pixels */
+  private flight(
+    i: number,
+    landing: Landing,
+  ): { x: number; y: number; angle: number; size: number; alpha: number } | null {
+    const t = clamp((this.time - this.startTime[i]) / this.duration[i]);
+    const x = this.startX[i];
+    const y = this.startY[i];
+    const angle = this.startAngle[i];
+    const size = this.startSize[i];
+
+    if (this.mode[i] === HOME) {
+      const speaker = this.now?.speaker ?? this.line;
+      const along = t * t * (2.2 - 1.2 * t);
+      return {
+        x: mix(x, speaker.x, along),
+        y: mix(y, speaker.y + window.scrollY, along),
+        angle,
+        size: size * (1 - 0.86 * along),
+        alpha: 1 - clamp((t - 0.55) / 0.45) ** 2,
+      };
+    }
+
+    const target = landing.words[i - this.first[landing.fact]];
+    if (!target) return null;
+    if (landing.order === 0) {
+      /* The row opens like a fan while the words are still small, then falls and swings upright */
+      return {
+        x: mix(x, target.x, settle(clamp(t * 1.25))),
+        y: mix(y, target.y, ease(t)) - Math.sin(Math.PI * clamp(t * 2.4)) * 7,
+        angle: angle * (1 - swing(clamp((t - 0.08) / 0.8))),
+        size: mix(size, 1, gentle(clamp((t - 0.12) / 0.84))),
+        alpha: 1,
+      };
+    }
+    const along = settle(t);
+    return {
+      x: mix(x, target.x, along),
+      y: mix(y, target.y, settle(clamp(t * 1.2))),
+      angle: angle * (1 - along),
+      size: mix(size, 1, along),
+      alpha: clamp(t * 5),
+    };
   }
 
   /* ---------- shape ---------- */
 
-  /* Points along a rounded rectangle, from the bottom centre clockwise */
-  private traceFrame(box: Box): void {
-    const { width, height } = box;
-    if (Math.abs(width - this.framed.width) < 0.5 && Math.abs(height - this.framed.height) < 0.5) {
-      return;
-    }
-    this.framed = { width, height };
-    const w = width;
-    const h = height;
-    const r = Math.min(FRAME_RADIUS, h / 2);
-    const arc = (Math.PI / 2) * r;
-    const flatX = w / 2 - r;
-    const flatY = h - r * 2;
-    const total = flatX * 4 + flatY * 2 + arc * 4;
-    const corner = (cx: number, cy: number, start: number, t: number) => {
-      const angle = start + (Math.PI / 2) * t;
-      const nx = Math.cos(angle);
-      const ny = Math.sin(angle);
-      return [cx + nx * r, cy + ny * r, nx, ny];
-    };
-
-    for (let i = 0; i < this.count; i++) {
-      let left = this.u[i] * total;
-      let at: number[];
-      if (left <= flatX) at = [-left, h / 2, 0, 1];
-      else if ((left -= flatX) <= arc) at = corner(-flatX, h / 2 - r, Math.PI / 2, left / arc);
-      else if ((left -= arc) <= flatY) at = [-w / 2, h / 2 - r - left, -1, 0];
-      else if ((left -= flatY) <= arc) at = corner(-flatX, -h / 2 + r, Math.PI, left / arc);
-      else if ((left -= arc) <= flatX * 2) at = [-flatX + left, -h / 2, 0, -1];
-      else if ((left -= flatX * 2) <= arc) {
-        at = corner(flatX, -h / 2 + r, Math.PI * 1.5, left / arc);
-      } else if ((left -= arc) <= flatY) at = [w / 2, -h / 2 + r + left, 1, 0];
-      else if ((left -= flatY) <= arc) at = corner(flatX, h / 2 - r, 0, left / arc);
-      else at = [flatX - (left - arc), h / 2, 0, 1];
-      [this.frameX[i], this.frameY[i], this.frameNx[i], this.frameNy[i]] = at;
-    }
+  /* Circle, dived-in arc and ruler are the same line with a different bend and spacing */
+  private shape(): void {
+    if (!this.now) return;
+    const { circle, needle } = this.now;
+    const { line } = this;
+    const dive = ease(this.zoom);
+    const flat = ease(this.unroll);
+    const round = (Math.PI * 2 * circle.r) / this.span;
+    const rule = (this.width - 36) / this.span;
+    line.x = mix(mix(circle.x, needle.x, dive), this.width / 2, flat);
+    line.y = mix(mix(circle.y - circle.r, needle.y, dive), RULER_Y, flat);
+    line.bend = (1 - flat) / scale(circle.r, this.reach, dive);
+    line.near = scale(scale(round, this.near, dive), rule, flat);
+    line.far = scale(scale(round, this.far, dive), rule, flat);
+    line.dive = dive * (1 - flat);
+    line.flat = flat;
   }
 
-  /* How far tick i has folded. The top goes first, so the circle seems to collapse downwards. */
-  private folded(i: number): number {
-    if (this.fold <= 0) return 0;
-    if (this.fold >= 1) return 1;
-    const away = Math.abs(this.u[i] * 2 - 1);
-    return ease(clamp(this.fold * 1.2 - 0.2 * away));
-  }
+  /* Where a tick stands and which way it points, in viewport pixels. Reused between calls. */
+  private pose(i: number): Pose | null {
+    const { line, spot } = this;
+    let words = this.u[i] - this.turn;
+    words = (words - Math.round(words)) * this.span;
+    const tanh = Math.tanh(words / this.lens);
+    const travelled = line.far * words + (line.near - line.far) * this.lens * tanh;
+    const angle = travelled * line.bend;
+    if (Math.abs(angle) > 3.15) return null;
+    if (line.bend < 1e-5) {
+      spot.x = line.x + travelled;
+      spot.y = line.y;
+    } else {
+      spot.x = line.x + Math.sin(angle) / line.bend;
+      spot.y = line.y + (1 - Math.cos(angle)) / line.bend;
+    }
+    spot.nx = Math.sin(angle);
+    spot.ny = -Math.cos(angle);
+    spot.lens = (1 - tanh * tanh) * line.dive;
 
-  /* Where a tick stands and which way it points, in viewport pixels */
-  private pose(i: number): { x: number; y: number; nx: number; ny: number } | null {
-    if (!this.now) return null;
-    const { circle, frame } = this.now;
     /* Small circles carry the words on three tracks, so ticks stay apart */
-    const track = circle.r < 260 ? (i % 3) * 9 : 0;
-    const r = circle.r + track;
-    let x = circle.x + this.cos[i] * r;
-    let y = circle.y + this.sin[i] * r;
-    let nx = this.cos[i];
-    let ny = this.sin[i];
-
-    const m = this.folded(i);
-    if (m > 0) {
-      const fx = frame.left + frame.width / 2 + this.frameX[i];
-      const fy = frame.top + frame.height / 2 + this.frameY[i];
-      x = mix(x, fx, m);
-      y = mix(y, fy, m);
-      nx = mix(nx, this.frameNx[i], m);
-      ny = mix(ny, this.frameNy[i], m);
+    if (this.now && this.now.circle.r < 260) {
+      const track = (i % 3) * 9 * (1 - line.dive) * (1 - line.flat);
+      spot.x += spot.nx * track;
+      spot.y += spot.ny * track;
     }
-    if (this.unroll > 0) {
-      const s = ease(this.unroll);
-      x = mix(x, mix(18, this.width - 18, this.u[i]), s);
-      y = mix(y, RULER_Y, s);
-      nx = mix(nx, 0, s);
-      ny = mix(ny, -1, s);
-    }
-    const length = Math.hypot(nx, ny) || 1;
-    return { x, y, nx: nx / length, ny: ny / length };
+    return spot;
   }
 
   /* ---------- animation ---------- */
@@ -525,8 +781,7 @@ export class MindDial {
     }
     const scroll = window.scrollY;
     this.now = this.stage();
-    if (!this.now) return;
-    this.traceFrame(this.now.frame);
+    if (!this.now || this.now.circle.r < 1) return;
     const goalUnroll = clamp((scroll - 90) / 460);
     const flows = this.flows();
 
@@ -534,30 +789,42 @@ export class MindDial {
       if (!this.dirty && this.lastScroll === scroll) return;
       this.lastScroll = scroll;
       this.dirty = false;
-      this.fold = this.goalFold;
+      this.zoom = this.goalZoom;
+      this.turn = this.goalTurn;
       this.flat = this.goalFlat;
       this.asked = this.goalAsked;
       this.unroll = goalUnroll > 0.5 ? 1 : 0;
+      if (this.unroll) this.turn = 0.5;
       this.drawn = 1;
       this.heat.set(this.goalHeat);
       this.read.set(this.goalRead);
       this.lift.set(this.goalLift);
+      this.chosen.set(this.goalChosen);
+      this.shape();
       this.draw(scroll, []);
       return;
     }
 
-    /* Nothing but the second hand is moving: half the frames look the same */
     const lively =
       this.dirty ||
+      this.opening !== null ||
+      this.held ||
       this.wave !== null ||
+      this.taps.length > 0 ||
       this.drawn < 1 ||
       scroll !== this.lastScroll ||
       flows.length > 0 ||
-      this.fold !== this.goalFold ||
-      this.landingsBusy() ||
+      this.zoom !== this.goalZoom ||
+      this.spin !== 0 ||
+      this.flying > 0 ||
+      this.landingsWaiting() ||
       this.time - this.lastActive < 0.9;
     this.odd = !this.odd;
-    if (!lively && this.odd) return;
+    /* Nothing but the second hand is moving: half the frames look the same */
+    if (!lively && (this.odd || this.zoom === 1)) {
+      this.last = now;
+      return;
+    }
     this.lastScroll = scroll;
     this.dirty = false;
 
@@ -565,96 +832,121 @@ export class MindDial {
     this.last = now;
     this.time += dt;
     this.unroll = goalUnroll;
-    this.move(dt, scroll, flows);
+    this.move(dt, flows);
+    this.shape();
     this.draw(scroll, flows);
   }
 
-  private busyCount = 0;
-
-  private landingsBusy(): boolean {
-    return this.busyCount > 0;
+  private landingsWaiting(): boolean {
+    for (const landing of this.landings.values()) if (!landing.landed) return true;
+    return false;
   }
 
-  private move(dt: number, scroll: number, flows: Flow[]): void {
+  private move(dt: number, flows: Flow[]): void {
     const soft = 1 - Math.exp(-dt * 7);
-    this.flat += (this.goalFlat - this.flat) * soft;
-    this.asked += (this.goalAsked - this.asked) * soft;
-    this.drawn = Math.min(1, this.drawn + dt / 1.5);
-    const step = dt / 0.72;
-    if (this.fold < this.goalFold) this.fold = Math.min(this.goalFold, this.fold + step);
-    else if (this.fold > this.goalFold) this.fold = Math.max(this.goalFold, this.fold - step);
+    let changing = false;
+    const follow = (value: number, goal: number) => {
+      if (Math.abs(goal - value) < 0.002) return goal;
+      changing = true;
+      return value + (goal - value) * soft;
+    };
+    this.flat = follow(this.flat, this.goalFlat);
+    this.asked = follow(this.asked, this.goalAsked);
+    this.drawn = Math.min(1, this.drawn + dt / 1.1);
     for (let f = 0; f < this.facts.length; f++) {
-      this.heat[f] += (this.goalHeat[f] - this.heat[f]) * soft;
-      this.lift[f] += (this.goalLift[f] - this.lift[f]) * soft;
-      this.read[f] += (this.goalRead[f] - this.read[f]) * soft;
+      this.heat[f] = follow(this.heat[f], this.goalHeat[f]);
+      this.lift[f] = follow(this.lift[f], this.goalLift[f]);
+      this.read[f] = follow(this.read[f], this.goalRead[f]);
+      this.chosen[f] = follow(this.chosen[f], this.goalChosen[f]);
     }
-    if (this.wave !== null && this.time - this.wave > 1.3) this.wave = null;
 
-    let busy = 0;
+    if (this.opening !== null) this.open(dt);
+    else if (this.zoom < this.goalZoom) this.zoom = Math.min(1, this.zoom + dt / DIVE_SECONDS);
+    else if (this.zoom > this.goalZoom) this.zoom = Math.max(0, this.zoom - dt / RISE_SECONDS);
+
+    if (!this.held && this.opening === null) {
+      /* On the ruler the line always starts from the same end */
+      const goal = this.unroll > 0.5 ? 0.5 + Math.round(this.turn - 0.5) : this.goalTurn;
+      const steps = Math.max(1, Math.ceil(dt / 0.008));
+      for (let n = 0; n < steps; n++) {
+        this.spin += ((goal - this.turn) * 70 - this.spin * 14.6) * (dt / steps);
+        this.turn += this.spin * (dt / steps);
+      }
+      if (Math.abs(goal - this.turn) * this.span < 0.02 && Math.abs(this.spin) * this.span < 0.2) {
+        this.turn = goal;
+        this.spin = 0;
+      }
+      if (this.zoom === 0 && this.goalZoom === 0 && this.spin === 0) {
+        this.turn = 0.5;
+        this.goalTurn = 0.5;
+      }
+    }
+
+    if (this.wave !== null && this.time - this.wave > 1.3) this.wave = null;
+    if (this.taps.length) this.taps = this.taps.filter((at) => this.time - at < TAP_SECONDS);
+
+    const settled = this.settled();
+    const main = [...this.landings.values()].find((item) => item.order === 0);
+    for (const landing of this.landings.values()) {
+      if (landing.launched === null) {
+        const after = main?.launched ?? Infinity;
+        const wait = 0.4 + landing.order * 0.08;
+        const called = landing.order === 0 ? settled : this.time - after > wait;
+        const overdue = this.unroll > 0.5 && this.time - landing.since > PATIENCE;
+        if (called || overdue) this.launch(landing);
+      }
+      if (landing.launched !== null && !landing.landed) {
+        const down = landing.words.every((_, k) => {
+          const i = this.first[landing.fact] + k;
+          return this.mode[i] === FLY && this.time >= this.startTime[i] + this.duration[i];
+        });
+        if (down) {
+          landing.landed = true;
+          landing.onLanded();
+        }
+      }
+    }
+
+    this.flying = 0;
     for (let i = 0; i < this.count; i++) {
       if (this.mode[i] === TICK) continue;
-      const f = this.fact[i];
-      if (this.mode[i] === FLY && this.landings.get(f)?.landed) continue;
-      busy += 1;
-      if (this.wait[i] > 0) {
-        this.wait[i] -= dt;
+      if (this.mode[i] === HOME && this.time >= this.startTime[i] + this.duration[i]) {
+        this.mode[i] = TICK;
         continue;
       }
-
-      let goalX = this.tx[i];
-      let goalY = this.ty[i];
-      let pull = 92;
-      let drag = 17.5;
-      if (this.mode[i] === HOME) {
-        const pose = this.pose(i);
-        goalX = pose?.x ?? goalX;
-        goalY = (pose?.y ?? goalY) + scroll;
-        pull = 120;
-        drag = 21;
-      }
-      const dx = goalX - this.x[i];
-      const dy = goalY - this.y[i];
-      this.vx[i] += (dx * pull - this.vx[i] * drag) * dt;
-      this.vy[i] += (dy * pull - this.vy[i] * drag) * dt;
-      this.x[i] += this.vx[i] * dt;
-      this.y[i] += this.vy[i] * dt;
-      const distance = Math.hypot(dx, dy);
-
-      if (this.mode[i] === FLY) {
-        const near = 1 - clamp((distance - 6) / 120);
-        this.morph[i] += (near - this.morph[i]) * (1 - Math.exp(-dt * 15));
-      } else {
-        this.morph[i] *= Math.exp(-dt * 11);
-        if (distance < 5 && this.morph[i] < 0.05) this.mode[i] = TICK;
-      }
+      if (this.mode[i] === FLY && this.landings.get(this.fact[i])?.landed) continue;
+      this.flying += 1;
     }
-    this.busyCount = busy;
-
-    for (const [f, landing] of this.landings) {
-      if (landing.landed) continue;
+    for (const [f, landing] of this.leaving) {
       const start = this.first[f];
-      const arrived =
-        this.time - landing.since > 1.6 ||
-        landing.words.every(
-          (target, k) =>
-            this.wait[start + k] <= 0 &&
-            Math.abs(target.x - this.x[start + k]) < 0.6 &&
-            Math.abs(target.y - this.y[start + k]) < 0.6,
-        );
-      if (arrived) {
-        landing.landed = true;
-        landing.onLanded();
-      }
+      if (landing.words.every((_, k) => this.mode[start + k] !== HOME)) this.leaving.delete(f);
     }
+    if (changing) this.dirty = true;
 
     this.runPipelines(dt, flows);
+  }
+
+  /* Close up on a sentence, then back until it is one mark in the circle */
+  private open(dt: number): void {
+    this.opening = (this.opening ?? 0) + dt;
+    const t = clamp((this.opening - OPENING_PAUSE) / OPENING_SECONDS);
+    const before = this.turn;
+    this.zoom = 1 - t;
+    this.turn = mix(this.openingTurn, 0.5, ease(clamp(t * 1.1)));
+    this.spin = (this.turn - before) / Math.max(dt, 0.001);
+    if (t > 0.3) this.goalChosen.fill(0);
+    if (t < 1) return;
+    this.opening = null;
+    this.spin = 0;
+    this.turn = 0.5;
+    this.goalTurn = 0.5;
   }
 
   /* ---------- drawing ---------- */
 
   private draw(scroll: number, flows: Flow[]): void {
     const { context, density } = this;
-    const idle = this.unroll >= 1 && !flows.length && !this.busyCount && this.width < 700;
+    const idle = this.unroll >= 1 && !flows.length && !this.flying && this.width < 700;
     if (idle && !this.painted) return;
     context.setTransform(1, 0, 0, 1, 0, 0);
     context.clearRect(0, 0, context.canvas.width, context.canvas.height);
@@ -671,39 +963,59 @@ export class MindDial {
   }
 
   private drawTicks(hand: number): void {
-    const { context, height } = this;
+    const { context, width, height, line } = this;
     /* Resting and mint strokes are layered, so blends stay clean instead of going murky */
     const layers = [REST, MINT].map((colour) => ({
       colour,
       levels: Array.from({ length: STRENGTHS + 1 }, () => new Path2D()),
     }));
+    const { dive } = line;
     const open = 1 - this.unroll;
-    const resting = open * (1 - this.fold);
+    const resting = open * (1 - dive);
     const waveAt = this.wave === null ? -1 : (this.time - this.wave) / 1.3;
     const magnet = this.magnet();
     const tight = this.now !== null && this.now.circle.r < 260;
+    const taps = this.taps.map((at) => {
+      const t = (this.time - at) / TAP_SECONDS;
+      return { front: settle(t), gain: (1 - t) ** 1.4 };
+    });
+    const sides = this.listeningFrom();
+    const near =
+      this.pointer && dive > 0
+        ? { x: this.pointer.x, y: this.pointer.y - window.scrollY }
+        : null;
+    const printed: Array<{ i: number; pose: Pose; alpha: number }> = [];
+    /* Too fast to read: words blur back into ticks */
+    const calm = 1 - clamp((Math.abs(this.spin) * this.span - 14) / 110);
 
     for (let i = 0; i < this.count; i++) {
-      if (this.mode[i] !== TICK) continue;
+      const away = this.mode[i] === FLY && this.time >= this.startTime[i];
+      const going = this.mode[i] === HOME;
+      if ((away || going) && dive < 0.5) continue;
       const pose = this.pose(i);
-      if (!pose || pose.y < -40 || pose.y > height + 40) continue;
+      if (!pose || pose.y < -60 || pose.y > height + 40) continue;
+      if (pose.x < -30 || pose.x > width + 30) continue;
       const f = this.fact[i];
       const at = this.u[i];
-      const m = this.folded(i);
 
-      /* Drawn in one sweep from twelve o'clock round both sides */
-      const entered = clamp((this.drawn * 1.25 - Math.abs(at * 2 - 1)) / 0.25);
+      /* Appears in one sweep from the needle round both sides */
+      const entered = clamp((this.drawn * 1.25 - apart(at, this.turn) * 2) / 0.25);
       if (entered <= 0) continue;
 
-      let length = mix(tight ? this.size[i] * 0.42 + 1 : this.size[i], 1.8, m);
-      length = mix(length, 2 + this.size[i] * 0.2, ease(this.unroll));
-      let strength = mix(0.95, 0.75, m);
+      const chosen = this.chosen[f] * dive;
+      let length = tight ? this.size[i] * 0.42 + 1 : this.size[i];
+      if (dive > 0) {
+        const diving = mix(3 + this.size[i] * 1.1, 8 + chosen * 5, clamp(pose.lens * 1.5));
+        length = mix(length, diving, dive);
+      }
+      length = mix(length, 2 + this.size[i] * 0.2, line.flat);
+      let strength = 0.95;
       let mint = 0;
 
       if (resting > 0.01) {
-        const near = Math.exp(-((apart(at, hand) / 0.013) ** 2)) * resting;
-        length += near * (tight ? 7 : 19);
-        mint = Math.max(mint, near * 1.5);
+        const swept = Math.exp(-((apart(at, hand) / 0.013) ** 2)) * resting;
+        length += swept * (tight ? 7 : 19);
+        mint = Math.max(mint, swept * 1.5);
         if (magnet) {
           const pulled = Math.exp(-((apart(at, magnet.at) / 0.017) ** 2)) * magnet.force * resting;
           length += pulled * 13;
@@ -714,11 +1026,30 @@ export class MindDial {
         mint = Math.max(mint, lift * 1.2);
       }
 
-      if (this.asked > 0.01) {
-        const heat = this.heat[f] * this.asked * open;
-        length += heat * 12;
-        mint = Math.max(mint, heat * 1.6);
-        strength = mix(strength, mix(0.5, 1, heat), this.asked * open);
+      for (const { front, gain } of taps) {
+        for (const side of sides) {
+          const d = apart(at, side) - front * 0.26;
+          const push = Math.exp(-((d / 0.011) ** 2)) * gain * open;
+          length += push * (tight ? 6 : 13);
+          mint = Math.max(mint, push * 1.2);
+        }
+      }
+
+      if (dive > 0.01) {
+        const heat = this.heat[f] * this.asked * dive;
+        mint = Math.max(mint, heat * 0.9 * (1 - clamp(pose.lens * 1.4)), chosen);
+        length += heat * 5;
+        const edge = clamp((Math.abs(pose.x - line.x) - width * 0.2) / (width * 0.32));
+        strength *= 1 - 0.72 * edge * dive;
+        if (near) {
+          const d = ((pose.x - near.x) ** 2 + (pose.y - near.y) ** 2) / 2100;
+          if (d < 5) {
+            const pulled = Math.exp(-d) * dive;
+            length += pulled * 9;
+            mint = Math.max(mint, pulled * 0.8);
+          }
+        }
+        if (i === this.touched) length += 16 * dive;
       }
 
       if (this.unroll > 0.01) {
@@ -736,11 +1067,9 @@ export class MindDial {
       }
 
       /* No evidence: the line goes flat */
-      length = mix(length, 1.2, this.flat);
+      length = mix(length, 1.6, this.flat);
       mint *= 1 - this.flat;
-      strength = mix(strength, 0.5, this.flat);
-      /* Faint while crossing the introduction */
-      strength *= 1 - 0.6 * Math.sin(Math.PI * m);
+      strength = mix(strength, 0.6, this.flat);
       length *= entered;
       strength *= entered;
 
@@ -752,9 +1081,26 @@ export class MindDial {
         path.moveTo(pose.x, pose.y);
         path.lineTo(pose.x + pose.nx * length, pose.y + pose.ny * length);
       });
+
+      if (dive > 0.4 && pose.lens > 0.06 && !away && !going) {
+        const alpha =
+          clamp((dive - 0.4) / 0.5) *
+          calm *
+          (1 - this.flat) *
+          mix(0.46 * pose.lens ** 3.4, pose.lens ** 0.5, chosen) *
+          entered;
+        if (alpha > 0.03) {
+          const out = length + 5;
+          printed.push({
+            i,
+            alpha,
+            pose: { ...pose, x: pose.x + pose.nx * out, y: pose.y + pose.ny * out },
+          });
+        }
+      }
     }
 
-    context.lineWidth = this.density > 1 ? 0.9 : 1;
+    context.lineWidth = mix(this.density > 1 ? 0.9 : 1, 1.15, dive);
     context.lineCap = 'butt';
     for (const { colour, levels } of layers) {
       levels.forEach((path, level) => {
@@ -763,11 +1109,42 @@ export class MindDial {
         context.stroke(path);
       });
     }
+    this.drawPrint(printed);
+  }
+
+  /* The words the ticks stand for, read outwards from the rim */
+  private drawPrint(printed: Array<{ i: number; pose: Pose; alpha: number }>): void {
+    if (!printed.length) return;
+    const { context, density } = this;
+    context.font = `600 ${this.print}px ${this.family}`;
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    for (const { i, pose, alpha } of printed) {
+      context.fillStyle = rgba(INK, alpha);
+      context.setTransform(
+        density * pose.nx,
+        density * pose.ny,
+        -density * pose.ny,
+        density * pose.nx,
+        pose.x * density,
+        pose.y * density,
+      );
+      context.fillText(this.word[i], 0, 0);
+    }
+    context.setTransform(density, 0, 0, density, 0, 0);
+  }
+
+  /* Where the question box touches the circle, or sits below it */
+  private listeningFrom(): number[] {
+    if (!this.now) return [];
+    if (this.zoom > 0.5) return [((this.turn % 1) + 1) % 1];
+    const { circle, box } = this.now;
+    return box.top > circle.y + circle.r * 0.8 ? [0] : [0.25, 0.75];
   }
 
   /* Ticks near the pointer rise towards it */
   private magnet(): { at: number; force: number } | null {
-    if (!this.pointer || !this.now) return null;
+    if (!this.pointer || !this.now || this.zoom > 0) return null;
     const { x, y, r } = this.now.circle;
     const px = this.pointer.x - x;
     const py = this.pointer.y - window.scrollY - y;
@@ -777,12 +1154,12 @@ export class MindDial {
     return { at: ((turn % 1) + 1) % 1, force };
   }
 
-  /* Names round the dial, or the one being read on the ruler */
+  /* Names round the circle, or the one being read on the ruler */
   private drawGroups(spoken: Box | null): void {
     if (!this.now) return;
     const { context } = this;
     const { x, y, r } = this.now.circle;
-    const away = Math.max(this.unroll, this.fold);
+    const away = Math.max(this.unroll, this.zoom);
     const resting = clamp(1 - away * 2.4) * clamp((this.drawn - 0.75) * 4);
     const roomy = r >= 260 && x - r > 128;
     context.textBaseline = 'middle';
@@ -842,7 +1219,7 @@ export class MindDial {
   private drawSpoken(hand: number): Box | null {
     if (!this.now) return null;
     const { circle } = this.now;
-    const away = Math.max(this.unroll, this.fold);
+    const away = Math.max(this.unroll, this.zoom);
     const resting = clamp(1 - away * 3) * clamp((this.drawn - 0.85) * 6);
     if (resting <= 0.02 || circle.r < 260) return null;
 
@@ -888,57 +1265,37 @@ export class MindDial {
 
   /* Words on their way to or from a sentence */
   private drawFlights(scroll: number): void {
+    if (!this.flying) return;
     const { context, density } = this;
-    context.lineCap = 'round';
-    for (let i = 0; i < this.count; i++) {
-      if (this.mode[i] === TICK || this.morph[i] > 0.75) continue;
-      const f = this.fact[i];
-      if (this.mode[i] === FLY && this.landings.get(f)?.landed) continue;
-      const y = this.y[i] - scroll;
-      if (y < -40 || y > this.height + 40) continue;
-      const speed = Math.hypot(this.vx[i], this.vy[i]) || 1;
-      const length = clamp(speed / 46, 2, 15);
-      context.strokeStyle = rgba(MINT, 0.85 * (1 - this.morph[i]));
-      context.lineWidth = 1.3;
-      context.beginPath();
-      context.moveTo(this.x[i], y);
-      context.lineTo(
-        this.x[i] - (this.vx[i] / speed) * length,
-        y - (this.vy[i] / speed) * length,
-      );
-      context.stroke();
-    }
-
     context.textAlign = 'center';
     context.textBaseline = 'alphabetic';
-    let font = '';
-    for (let i = 0; i < this.count; i++) {
-      const morph = this.morph[i];
-      if (this.mode[i] === TICK || morph < 0.04) continue;
-      const f = this.fact[i];
-      if (this.mode[i] === FLY && this.landings.get(f)?.landed) continue;
-      const wanted = this.fonts[f];
-      if (!wanted) continue;
-      if (wanted !== font) {
-        font = wanted;
-        context.font = wanted;
+    for (const set of [this.leaving, this.landings]) {
+      for (const landing of set.values()) {
+        if (landing.landed && set === this.landings) continue;
+        context.font = landing.font;
+        if ('letterSpacing' in context) context.letterSpacing = landing.spacing;
+        const rise = this.rise(landing.font);
+        landing.words.forEach((_, k) => {
+          const i = this.first[landing.fact] + k;
+          const wanted = set === this.landings ? FLY : HOME;
+          if (this.mode[i] !== wanted || this.time < this.startTime[i]) return;
+          const at = this.flight(i, landing);
+          if (!at) return;
+          const y = at.y - scroll;
+          if (y < -80 || y > this.height + 80) return;
+          const t = clamp((this.time - this.startTime[i]) / this.duration[i]);
+          const cos = Math.cos(at.angle) * at.size * density;
+          const sin = Math.sin(at.angle) * at.size * density;
+          const glow = wanted === FLY ? Math.sin(Math.PI * clamp(t * 1.1)) * 0.85 : 0;
+          context.globalAlpha = at.alpha;
+          context.fillStyle = glow > 0.02 ? rgba(between(INK, MINT, glow), 1) : landing.ink;
+          context.setTransform(cos, sin, -sin, cos, at.x * density, y * density);
+          context.fillText(this.word[i], 0, rise);
+        });
       }
-      const y = this.y[i] - scroll;
-      /* A handful of sizes, so the browser can reuse the glyphs it has drawn */
-      const scale = Math.round((0.3 + 0.7 * morph) * 8) / 8;
-      context.globalAlpha = morph;
-      context.fillStyle = this.inks[f];
-      context.setTransform(
-        density * scale,
-        0,
-        0,
-        density * scale,
-        this.x[i] * density,
-        (y + this.rise(font) * scale) * density,
-      );
-      context.fillText(this.word[i], 0, 0);
     }
     context.globalAlpha = 1;
+    if ('letterSpacing' in context) context.letterSpacing = '0px';
     context.setTransform(density, 0, 0, density, 0, 0);
   }
 
@@ -1037,6 +1394,16 @@ export class MindDial {
       }
     }
   }
+}
+
+/* Word positions grouped by the line they are written on */
+function linesOf(words: Point[]): number[][] {
+  const lines: number[][] = [];
+  words.forEach(({ y }, k) => {
+    if (k === 0 || y - words[k - 1].y > 5) lines.push([]);
+    lines[lines.length - 1].push(k);
+  });
+  return lines;
 }
 
 /* ---------- paths ---------- */

@@ -49,7 +49,6 @@ export type SearchResult = {
   unsupported: string[];
   /* Score of every fact, in the order given to the engine */
   scores: number[];
-  ms: number;
 };
 
 /* Blend chosen by scoring every combination on the tuning questions in eval/dev*.json */
@@ -150,7 +149,7 @@ type Term = {
   weight: number;
 };
 
-type Query = Term & { exactOnly: boolean; partial: boolean; alternates: Term[] };
+type Query = Term & { exactOnly: boolean; alternates: Term[] };
 
 type Ranked = {
   entry: IndexedFact;
@@ -328,13 +327,10 @@ export class SearchEngine {
     return this.index.map((entry) => entry.topic);
   }
 
-  search(question: string, options: { typing?: boolean; limit?: number } = {}): SearchResult {
-    const started = performance.now();
-    const limit = options.limit ?? 3;
-    const finish = (result: Omit<SearchResult, 'ms' | 'scores'>, scores: number[] = []) => ({
+  search(question: string, limit = 3): SearchResult {
+    const finish = (result: Omit<SearchResult, 'scores'>, scores: number[] = []) => ({
       ...result,
       scores,
-      ms: performance.now() - started,
     });
 
     const cleaned = rewriteTech(normalize(question));
@@ -345,7 +341,7 @@ export class SearchEngine {
       return finish({ kind: 'private', hits: [], missing: [], unsupported: [] });
     }
 
-    const { queries, missing } = this.parse(words, Boolean(options.typing));
+    const { queries, missing } = this.parse(words);
     const general = OVERVIEW_PATTERNS.some((pattern) => pattern.test(cleaned));
     const onlyBroad = !missing.length && queries.every((query) => BROAD.has(query.word));
 
@@ -374,7 +370,7 @@ export class SearchEngine {
 
     const { best, ranked } = this.rank(queries);
     const unknown = queries
-      .filter((query, position) => !query.partial && best[position] < 0.34 && !GENERIC.has(query.word))
+      .filter((query, position) => best[position] < 0.34 && !GENERIC.has(query.word))
       .sort((a, b) => b.weight - a.weight);
     const unsupported = unknown
       .filter((query) => query.weight >= unknown[0].weight * 0.75)
@@ -429,7 +425,7 @@ export class SearchEngine {
   /* Ungated view of a question, for training the refusal step */
   probe(question: string): { signals: Signals; facts: Fact[] } | null {
     const words = wordsOf(question);
-    const { queries } = this.parse(words, false);
+    const { queries } = this.parse(words);
     if (!queries.length) return null;
     const { best, ranked } = this.rank(queries);
     return {
@@ -453,7 +449,7 @@ export class SearchEngine {
       topic: top.topic,
       stray: Math.max(
         0,
-        ...queries.map((query, i) => (best[i] < 0.5 && !query.partial ? this.everydayMargin(query) : 0)),
+        ...queries.map((query, i) => (best[i] < 0.5 ? this.everydayMargin(query) : 0)),
       ),
       anchor: Math.max(0, ...queries.map((query, i) => query.weight * best[i])),
       share: supported / total,
@@ -524,13 +520,13 @@ export class SearchEngine {
     let related = 0;
 
     for (const term of terms) {
-      let match = this.similarity(query, term, query.exactOnly || listed, query.partial);
+      let match = this.similarity(query, term, query.exactOnly || listed);
       if (entry?.nameOnly.has(term.word)) match *= NAME_WEIGHT;
       if (query.exactOnly && entry?.unseen.has(term.word)) match *= UNSEEN_TECH_WEIGHT;
       best = Math.max(best, match);
       if (best >= 1) return 1;
       for (const alternate of query.alternates) {
-        if (this.similarity(alternate, term, true, false) >= 1) {
+        if (this.similarity(alternate, term, true) >= 1) {
           related += 1;
           break;
         }
@@ -545,11 +541,8 @@ export class SearchEngine {
     return best;
   }
 
-  private similarity(a: Term, b: Term, exactOnly: boolean, partial: boolean): number {
+  private similarity(a: Term, b: Term, exactOnly: boolean): number {
     if (a.word === b.word || a.stem === b.stem) return 1;
-    if (partial && a.word.length >= 2 && b.word.startsWith(a.word)) {
-      return 0.55 + 0.45 * (a.word.length / b.word.length);
-    }
     if (exactOnly || !a.vector || !b.vector) return 0;
     const cosine = dot(a.vector, b.vector);
     return clamp((cosine - VECTOR_FLOOR) / (VECTOR_CEILING - VECTOR_FLOOR)) * VECTOR_MAX;
@@ -590,35 +583,29 @@ export class SearchEngine {
 
   /* ---------- question parsing ---------- */
 
-  private parse(words: string[], typing: boolean): { queries: Query[]; missing: string[] } {
+  private parse(words: string[]): { queries: Query[]; missing: string[] } {
     const queries: Query[] = [];
     const missing: string[] = [];
-    const isPartial = (position: number) => typing && position === words.length - 1;
-    const spelled = words.map((word, position) =>
-      isPartial(position) ? word : this.correct(word),
-    );
+    const spelled = words.map((word) => this.correct(word));
     const expansions = this.concepts(spelled);
 
     spelled.forEach((raw, position) => {
       const word = TECH_ALIASES[raw] ?? raw;
-      const partial = isPartial(position);
       if (isFiller(word)) return;
 
       if (knownTech.has(word)) {
         if (!this.corpusStems.has(stem(word))) {
-          if (partial && this.startsSomething(word)) return;
           const name = TECH_NAMES[word] ?? word;
           if (!missing.includes(name)) missing.push(name);
           return;
         }
-        queries.push({ ...this.term(word), exactOnly: true, partial, alternates: [] });
+        queries.push({ ...this.term(word), exactOnly: true, alternates: [] });
         return;
       }
 
       queries.push({
         ...this.term(word),
         exactOnly: false,
-        partial,
         alternates: (expansions.get(position) ?? []).map((item) => this.term(item)),
       });
     });
@@ -664,11 +651,6 @@ export class SearchEngine {
     }
 
     return found;
-  }
-
-  private startsSomething(prefix: string): boolean {
-    for (const key of this.corpusStems) if (key !== prefix && key.startsWith(prefix)) return true;
-    return false;
   }
 
   /* How much closer a word is to everyday life than to anything about work */
