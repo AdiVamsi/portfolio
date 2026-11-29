@@ -29,6 +29,8 @@ export type Flow = { project: string; nodes: Point[]; start: Point; gutter: bool
 
 type Landing = Assembly & { since: number; landed: boolean };
 
+type Whisper = { i: number; since: number; life: number };
+
 const FIELD = 0;
 const ASSEMBLE = 1;
 const FLOW = 2;
@@ -66,6 +68,13 @@ export class MindField {
   private density = 1;
   private hero: Box = { left: 0, top: 0, width: 0, height: 0 };
   private column: Box = { left: 0, top: 0, width: 0, height: 0 };
+  private answer: Box | null = null;
+  /* Areas kept clear so text over the field stays readable */
+  private clear: Box[] = [];
+  private whispers: Whisper[] = [];
+  private nextWhisper = 0;
+  private scored = 0;
+  private goalScored = 0;
 
   /* One entry per word */
   private readonly count: number;
@@ -81,6 +90,7 @@ export class MindField {
   private readonly tx: Float32Array;
   private readonly ty: Float32Array;
   private readonly depth: Float32Array;
+  private readonly size: Float32Array;
   private readonly phase: Float32Array;
   private readonly spin: Float32Array;
   private readonly wait: Float32Array;
@@ -104,6 +114,7 @@ export class MindField {
   private readonly baseline = new Map<string, number>();
   private readonly voice: Float32Array;
   private family = 'sans-serif';
+  private sprite: HTMLCanvasElement | null = null;
 
   private order: number[];
   private links: Array<[number, number]> = [];
@@ -121,6 +132,8 @@ export class MindField {
   private readFlows: () => Flow[] = () => [];
   private readonly running = new Set<string>();
   private readonly pulses = new Map<string, number[]>();
+  /* At most one word is read aloud per stretch of pipeline */
+  private readonly speakers = new Map<string, number>();
 
   private handle = 0;
   private last = 0;
@@ -151,6 +164,7 @@ export class MindField {
     this.tx = floats();
     this.ty = floats();
     this.depth = floats();
+    this.size = floats();
     this.phase = floats();
     this.spin = floats();
     this.wait = floats();
@@ -175,7 +189,7 @@ export class MindField {
     let i = 0;
     facts.forEach((item, f) => {
       this.first.push(i);
-      item.words.forEach((word, position) => {
+      item.words.forEach((word) => {
         const angle = this.random() * Math.PI * 2;
         const radius = Math.sqrt(-2 * Math.log(1 - this.random() * 0.93));
         this.fact[i] = f;
@@ -183,13 +197,21 @@ export class MindField {
         this.ox[i] = Math.cos(angle) * radius;
         this.oy[i] = Math.sin(angle) * radius;
         this.depth[i] = this.random();
+        this.size[i] = 0.75 + Math.min(1.9, word.length * 0.15) * (0.6 + 0.4 * this.depth[i]);
         this.phase[i] = this.random() * Math.PI * 2;
         this.spin[i] = (this.random() - 0.5) * 0.22;
         this.speed[i] = 92 + this.random() * 46;
         this.inky[i] = this.random() < 0.26 ? 1 : 0;
-        this.spoken[i] = position % 8 === 3 && /^[a-z-]{6,}$/i.test(word) ? 1 : 0;
         i += 1;
       });
+      /* The longest words are the ones read aloud in the pipelines */
+      item.words
+        .map((word, position) => [word.replace(/[^a-z]/gi, '').length, position] as const)
+        .sort((a, b) => b[0] - a[0])
+        .slice(0, 3)
+        .forEach(([length, position]) => {
+          if (length >= 6) this.spoken[this.first[f] + position] = 1;
+        });
     });
   }
 
@@ -255,6 +277,27 @@ export class MindField {
       this.cx.set(this.goalX);
       this.cy.set(this.goalY);
       for (let i = 0; i < this.count; i++) this.settle(i);
+    }
+    this.dirty = true;
+  }
+
+  /* Part the field to make room for an answer, or close it again */
+  setAnswer(box: Box | null): void {
+    const before = this.answer;
+    const same =
+      before === box ||
+      (before &&
+        box &&
+        Math.abs(before.height - box.height) < 24 &&
+        Math.abs(before.top - box.top) < 4 &&
+        Math.abs(before.width - box.width) < 4);
+    if (same) return;
+    this.answer = box;
+    this.arrange();
+    if (this.still) {
+      this.cx.set(this.goalX);
+      this.cy.set(this.goalY);
+      for (let i = 0; i < this.count; i++) if (this.mode[i] === FIELD) this.settle(i);
     }
     this.dirty = true;
   }
@@ -330,8 +373,9 @@ export class MindField {
   /* How strongly each fact answers the current question, or null when nothing is asked */
   setRelevance(scores: number[] | null): void {
     const top = scores ? Math.max(0.0001, ...scores) : 1;
+    this.goalScored = scores ? 1 : 0;
     for (let f = 0; f < this.facts.length; f++) {
-      this.goalGlow[f] = scores ? 0.16 + 0.84 * clamp((scores[f] ?? 0) / top) ** 1.6 : 1;
+      this.goalGlow[f] = scores ? 0.3 + 0.7 * clamp((scores[f] ?? 0) / top) ** 1.8 : 1;
     }
     this.dirty = true;
   }
@@ -339,6 +383,16 @@ export class MindField {
   setRefused(value: boolean): void {
     this.goalRefused = value ? 1 : 0;
     this.dirty = true;
+  }
+
+  setClear(boxes: Box[]): void {
+    this.clear = boxes;
+    this.dirty = true;
+  }
+
+  /* Page position of a fact's cluster */
+  centreOf(f: number): Point {
+    return { x: this.hero.left + this.cx[f], y: this.hero.top + this.cy[f] };
   }
 
   setPointer(point: Point | null): void {
@@ -450,50 +504,69 @@ export class MindField {
   /* ---------- layout ---------- */
 
   private arrange(): void {
-    const { hero, column, order } = this;
+    const { hero, column, answer, order } = this;
     if (!hero.width) return;
     const size = order.length;
+    const floor = answer ? answer.top + answer.height : column.top + column.height;
     const local = {
       left: column.left - hero.left,
       top: column.top - hero.top,
       right: column.left - hero.left + column.width,
-      bottom: column.top - hero.top + column.height,
+      bottom: Math.min(hero.height, Math.max(column.top + column.height, floor) - hero.top),
     };
     const centreX = hero.width / 2;
-    const centreY = (local.top + local.bottom) / 2;
+    const centreY = hero.height / 2;
     const innerX = column.width / 2 + 40;
-    const innerY = column.height / 2 + 26;
+    const innerY = Math.min(hero.height * 0.36, (local.bottom - local.top) / 2);
     const outerX = Math.max(innerX + 8, hero.width / 2 - 26);
     const outerY = Math.max(innerY + 8, hero.height / 2 - 22);
 
-    const free = Math.max(
-      60_000,
-      hero.width * hero.height - (column.width + 60) * Math.min(hero.height, column.height + 40),
-    );
-    const gap = clamp(Math.sqrt(free / size) * 0.94, 26, 96);
-    this.spreadScale = clamp(gap * 0.2, 5.5, 17);
+    const taken = (local.right - local.left + 60) * (local.bottom - local.top + 40);
+    const free = Math.max(60_000, hero.width * hero.height - taken);
+    const gap = clamp(Math.sqrt(free / size) * 0.98, 24, 112);
+    this.spreadScale = clamp(gap * 0.155, 5, 13.5);
 
     const px = new Float32Array(size);
     const py = new Float32Array(size);
-    order.forEach((_, k) => {
-      const angle = -Math.PI / 2 + ((k + 0.5) / size) * Math.PI * 2;
+    const seat = new Int16Array(size);
+    const jitter = seeded(7);
+    order.forEach((f, k) => {
+      seat[f] = k;
+      const angle = -Math.PI / 2 + ((k + 0.2 + jitter() * 0.6) / size) * Math.PI * 2;
       const c = Math.cos(angle);
       const s = Math.sin(angle);
-      const lane = LANES[k % LANES.length];
-      px[k] = centreX + Math.sign(c) * Math.abs(c) ** 0.6 * mix(innerX, outerX, lane);
-      py[k] = centreY + Math.sign(s) * Math.abs(s) ** 0.6 * mix(innerY, outerY, lane);
+      const lane = clamp(LANES[k % LANES.length] + (jitter() - 0.5) * 0.24);
+      px[k] = centreX + Math.sign(c) * Math.abs(c) ** 0.72 * mix(innerX, outerX, lane);
+      py[k] = centreY + Math.sign(s) * Math.abs(s) ** 0.72 * mix(innerY, outerY, lane);
     });
+    /* Longer facts take more room */
+    const heft = order.map((f) => clamp(this.facts[f].words.length / 17, 0.62, 1.4));
 
-    const margin = 22;
+    const margin = 26;
     const pad = 24;
-    for (let round = 0; round < 220; round++) {
+    for (let round = 0; round < 240; round++) {
+      for (const [a, b] of this.links) {
+        const i = seat[a];
+        const j = seat[b];
+        const dx = px[j] - px[i];
+        const dy = py[j] - py[i];
+        const distance = Math.sqrt(dx * dx + dy * dy) || 0.01;
+        const rest = gap * 0.8;
+        if (distance < rest || distance > gap * 3.2) continue;
+        const pull = ((distance - rest) / distance) * 0.016;
+        px[i] += dx * pull;
+        py[i] += dy * pull;
+        px[j] -= dx * pull;
+        py[j] -= dy * pull;
+      }
       for (let a = 0; a < size; a++) {
         for (let b = a + 1; b < size; b++) {
           const dx = px[b] - px[a];
           const dy = py[b] - py[a];
           const distance = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          if (distance >= gap) continue;
-          const push = ((gap - distance) / distance) * 0.24;
+          const room = gap * 0.46 * (heft[a] + heft[b]);
+          if (distance >= room) continue;
+          const push = ((room - distance) / distance) * 0.24;
           px[a] -= dx * push;
           py[a] -= dy * push;
           px[b] += dx * push;
@@ -526,7 +599,7 @@ export class MindField {
           if (side === 3) py[k] += Math.min(9, exits[3]);
         }
         px[k] = clamp(px[k], margin, hero.width - margin);
-        py[k] = clamp(py[k], margin, hero.height - margin);
+        py[k] = clamp(py[k], margin, hero.height - margin - 14);
       }
     }
 
@@ -557,6 +630,7 @@ export class MindField {
         this.lastScroll = window.scrollY;
         this.glow.set(this.goalGlow);
         this.refused = this.goalRefused;
+        this.scored = this.goalScored;
         this.draw(window.scrollY, true);
         this.dirty = false;
       }
@@ -583,6 +657,7 @@ export class MindField {
     }
 
     this.move(dt, scroll, heroVisible, flows);
+    if (heroVisible) this.whisper(scroll);
     this.draw(scroll, heroVisible, flows);
     this.painted = true;
   }
@@ -636,6 +711,7 @@ export class MindField {
   private move(dt: number, scroll: number, heroVisible: boolean, flows: Flow[]): void {
     const ease = 1 - Math.exp(-dt * 5);
     this.refused += (this.goalRefused - this.refused) * ease;
+    this.scored += (this.goalScored - this.scored) * ease;
     const clusterEase = 1 - Math.exp(-dt * 2.6);
     for (let f = 0; f < this.facts.length; f++) {
       this.glow[f] += (this.goalGlow[f] - this.glow[f]) * ease;
@@ -794,7 +870,7 @@ export class MindField {
     this.x[i] += this.vx[i] * dt;
     this.y[i] += this.vy[i] * dt;
     this.morph[i] *= Math.exp(-dt * 8);
-    this.voice[i] = at.node >= 0 && !at.vertical ? Math.sin(Math.PI * at.t) ** 0.8 : 0;
+    this.speak(i, f, at);
 
     const passed = at.node;
     if (passed > this.node[i]) {
@@ -802,6 +878,17 @@ export class MindField {
       if (pulses && passed >= 0) pulses[passed] = Math.min(1, pulses[passed] + 0.2);
       this.node[i] = passed;
     }
+  }
+
+  private speak(i: number, f: number, at: { node: number; t: number; vertical: boolean }): void {
+    this.voice[i] = 0;
+    if (!this.spoken[i] || at.node < 0 || at.vertical) return;
+    const stretch = `${this.facts[f].project}:${at.node}`;
+    const speaker = this.speakers.get(stretch);
+    const idle =
+      speaker === undefined || this.mode[speaker] !== FLOW || this.node[speaker] !== at.node;
+    if (idle && at.t < 0.25) this.speakers.set(stretch, i);
+    if (this.speakers.get(stretch) === i) this.voice[i] = Math.sin(Math.PI * at.t) ** 0.7;
   }
 
   /* ---------- drawing ---------- */
@@ -813,14 +900,57 @@ export class MindField {
     context.setTransform(density, 0, 0, density, 0, 0);
 
     const mint = MINT.map((value, index) => Math.round(mix(value, GREY[index], this.refused)));
-    if (heroVisible) this.drawLinks(scroll, mint);
+    if (heroVisible) {
+      this.drawGlows(scroll);
+      this.drawLinks(scroll, mint);
+    }
     this.drawPulses(scroll, flows);
     this.drawDots(scroll, mint);
     if (heroVisible) {
+      this.drawWhispers(scroll);
       this.drawThreads(scroll);
       this.drawHover(scroll);
     }
     this.drawWords(scroll);
+  }
+
+  /* A soft halo under each fact, brighter when it answers the question */
+  private drawGlows(scroll: number): void {
+    const { context } = this;
+    const sprite = this.glowSprite();
+    if (!sprite) return;
+    const shown = this.still ? 1 : clamp((this.born - 0.7) / 1.4);
+    for (let f = 0; f < this.facts.length; f++) {
+      const x = this.hero.left + this.cx[f];
+      const y = this.hero.top + this.cy[f] - scroll;
+      const weight = 0.75 + Math.min(1, this.facts[f].words.length / 26) * 0.6;
+      const reach = this.spreadScale * 4.6 * weight * (f === this.hovered ? 1.4 : 1);
+      if (y < -reach || y > this.height + reach) continue;
+      const landed = this.landings.has(f) ? 1.35 : 1;
+      const relevant = clamp((this.glow[f] - 0.3) / 0.7);
+      const strength = mix(0.42, 0.1 + 0.9 * relevant, this.scored);
+      context.globalAlpha = clamp(strength * shown * (1 - this.refused * 0.9) * landed);
+      context.drawImage(sprite, x - reach, y - reach, reach * 2, reach * 2);
+    }
+    context.globalAlpha = 1;
+  }
+
+  private glowSprite(): HTMLCanvasElement | null {
+    if (this.sprite) return this.sprite;
+    const sprite = document.createElement('canvas');
+    sprite.width = 128;
+    sprite.height = 128;
+    const paint = sprite.getContext('2d');
+    if (!paint) return null;
+    const gradient = paint.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, rgba(MINT, 0.34));
+    gradient.addColorStop(0.35, rgba(MINT, 0.14));
+    gradient.addColorStop(0.7, rgba(MINT, 0.04));
+    gradient.addColorStop(1, rgba(MINT, 0));
+    paint.fillStyle = gradient;
+    paint.fillRect(0, 0, 128, 128);
+    this.sprite = sprite;
+    return sprite;
   }
 
   private drawLinks(scroll: number, mint: number[]): void {
@@ -834,9 +964,9 @@ export class MindField {
       const bx = this.hero.left + this.cx[b];
       const by = this.hero.top + this.cy[b] - scroll;
       const length = Math.hypot(bx - ax, by - ay);
-      if (length > 260) continue;
+      if (length > 168) continue;
       const strength = Math.min(this.glow[a], this.glow[b]);
-      context.strokeStyle = rgba(mint, 0.2 * strength * (this.still ? 1 : shown));
+      context.strokeStyle = rgba(mint, 0.34 * strength * (this.still ? 1 : shown));
       context.beginPath();
       context.moveTo(ax, ay);
       context.lineTo(bx, by);
@@ -861,11 +991,11 @@ export class MindField {
       if (landing?.landed && this.mode[i] === ASSEMBLE) continue;
 
       let alpha = (0.3 + 0.62 * this.depth[i]) * (1 - this.morph[i]);
-      let radius = 0.85 + 1.15 * this.depth[i];
+      let radius = this.size[i];
       if (this.mode[i] === FLOW) {
         const enter = clamp((this.along[i] + 40) / 70);
         alpha = (0.5 + 0.4 * this.depth[i]) * enter;
-        radius = 1 + 0.9 * this.depth[i];
+        radius = Math.min(2, this.size[i] + 0.2);
       } else {
         alpha *= this.mode[i] === ASSEMBLE ? 1 : this.glow[f];
         alpha *= 1 - 0.35 * this.refused;
@@ -873,6 +1003,15 @@ export class MindField {
           alpha *= 0.4;
         }
       }
+      for (const box of this.clear) {
+        const inside =
+          x > box.left &&
+          x < box.left + box.width &&
+          this.y[i] > box.top &&
+          this.y[i] < box.top + box.height;
+        if (inside && this.mode[i] !== ASSEMBLE) alpha *= 0.05;
+      }
+      alpha *= 1 - this.hush(i);
       const step = Math.round(clamp(alpha) * ALPHA_STEPS);
       if (!step) continue;
       const path = buckets[this.inky[i]][step];
@@ -892,25 +1031,32 @@ export class MindField {
 
   /* A ring where each answer's words came from, and a thread from there to the answer */
   private drawThreads(scroll: number): void {
-    const { context } = this;
+    const { context, column } = this;
+    const wide = this.hero.width >= 760;
+    const taken: Box[] = [];
+
     for (const [f, landing] of this.landings) {
       const x = this.hero.left + this.cx[f];
       const y = this.hero.top + this.cy[f] - scroll;
       const age = this.time - landing.since;
       const shown = this.still ? 1 : clamp(age / 0.5);
-      const onLeft = x < this.hero.left + this.hero.width / 2;
+      const onLeft = x < column.left + column.width / 2;
       const end = onLeft ? landing.left : landing.right;
       const endY = end.y - scroll;
-      const reach = Math.min(160, Math.abs(end.x - x) * 0.55) * (onLeft ? 1 : -1);
+      const isPeek = landing.words.length > 0 && landing.left.x === landing.right.x;
 
-      if (this.hero.width >= 760) {
-        context.strokeStyle = rgba(MINT, 0.42 * shown);
-        context.lineWidth = 1;
+      if (wide && !isPeek) {
+        /* Run down the side of the text, never across it */
+        const side = onLeft
+          ? Math.min(column.left - 34, Math.max(x, column.left - 64))
+          : Math.max(column.left + column.width + 34, Math.min(x, column.left + column.width + 64));
+        context.strokeStyle = rgba(MINT, 0.5 * shown);
+        context.lineWidth = 1.1;
         context.setLineDash([2, 5]);
         context.lineDashOffset = this.still ? 0 : -this.time * 18;
         context.beginPath();
         context.moveTo(x, y);
-        context.bezierCurveTo(x + reach, y, end.x - reach, endY, end.x, endY);
+        context.bezierCurveTo(side, y, side, endY, end.x, endY);
         context.stroke();
         context.setLineDash([]);
       }
@@ -924,7 +1070,7 @@ export class MindField {
       context.beginPath();
       context.arc(x, y, 2.4, 0, Math.PI * 2);
       context.fill();
-      if (this.hero.width >= 760) this.drawLabel(this.facts[f].label, x, y + 22, 0.8 * shown);
+      if (wide && !isPeek) this.drawLabel(this.facts[f].label, x, y, 0.8 * shown, taken, scroll);
     }
   }
 
@@ -939,17 +1085,107 @@ export class MindField {
     context.beginPath();
     context.arc(x, y, this.spreadScale * 2.5, 0, Math.PI * 2);
     context.stroke();
-    this.drawLabel(this.facts[f].label, x, y + this.spreadScale * 2.5 + 14, 0.92);
   }
 
-  private drawLabel(text: string, x: number, y: number, alpha: number): void {
+  private drawLabel(
+    text: string,
+    x: number,
+    y: number,
+    alpha: number,
+    taken: Box[],
+    scroll: number,
+  ): void {
     const { context } = this;
     context.font = `600 11.5px ${this.family}`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    const half = context.measureText(text).width / 2 + 6;
+    const width = context.measureText(text).width + 12;
+    const left = clamp(x - width / 2, 4, this.width - width - 4);
+    const floor = this.hero.top + this.hero.height - scroll - 14;
+    const choices = [22, -22, 38, -38].map((offset) => y + offset);
+    const free = choices.find(
+      (top) =>
+        top > 10 &&
+        top < floor &&
+        !taken.some(
+          (box) =>
+            left < box.left + box.width &&
+            left + width > box.left &&
+            Math.abs(top - box.top) < box.height,
+        ),
+    );
+    const top = free ?? choices[0];
+    taken.push({ left, top, width, height: 17 });
     context.fillStyle = rgba(INK, alpha);
-    context.fillText(text, clamp(x, half, this.width - half), y);
+    context.fillText(text, left + width / 2, top);
+  }
+
+  /* ---------- whispers ---------- */
+
+  /* Now and then a resting dot shows the word it is */
+  private whisper(scroll: number): void {
+    const limit = this.hero.width < 760 ? 4 : 13;
+    this.whispers = this.whispers.filter(
+      ({ i, since, life }) => this.time - since < life && this.mode[i] === FIELD,
+    );
+    const quiet = this.refused > 0.3 || this.born < 2.6;
+    if (quiet || this.time < this.nextWhisper || this.whispers.length >= limit) return;
+    this.nextWhisper = this.time + 0.12 + Math.random() * 0.2;
+
+    const { left, top, width, height } = this.column;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const i = Math.floor(Math.random() * this.count);
+      const text = this.word[i].replace(/[^a-z-]/gi, '');
+      if (text.length < 7 || this.mode[i] !== FIELD || this.morph[i] > 0.02) continue;
+      const f = this.fact[i];
+      if (this.landings.has(f) || f === this.hovered) continue;
+      if (this.goalScored && this.goalGlow[f] < 0.6) continue;
+      const x = this.x[i];
+      const y = this.y[i];
+      const half = text.length * 3.6 + 6;
+      if (x - half < 4 || x + half > this.width - 4) continue;
+      if (y - scroll < 12 || y - scroll > this.height - 12) continue;
+      const blocked = [{ left, top, width, height }, ...(this.answer ? [this.answer] : []), ...this.clear].some(
+        (box) =>
+          x + half > box.left - 6 &&
+          x - half < box.left + box.width + 6 &&
+          y > box.top - 12 &&
+          y < box.top + box.height + 12,
+      );
+      const crowded = this.whispers.some(
+        (other) => Math.abs(this.x[other.i] - x) < 96 && Math.abs(this.y[other.i] - y) < 26,
+      );
+      if (blocked || crowded) continue;
+      this.whispers.push({ i, since: this.time, life: 2.2 + Math.random() * 1.6 });
+      return;
+    }
+  }
+
+  private loudness({ since, life }: Whisper): number {
+    const t = clamp((this.time - since) / life);
+    return clamp(Math.sin(Math.PI * t) * 1.5);
+  }
+
+  /* How much of a dot has turned into its word */
+  private hush(i: number): number {
+    if (!this.whispers.length) return 0;
+    const found = this.whispers.find((item) => item.i === i);
+    return found ? this.loudness(found) : 0;
+  }
+
+  private drawWhispers(scroll: number): void {
+    const { context } = this;
+    context.font = `600 11.5px ${this.family}`;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (const item of this.whispers) {
+      context.fillStyle = rgba(INK, 0.66 * this.loudness(item));
+      context.fillText(
+        this.word[item.i].replace(/[^a-z-]/gi, ''),
+        this.x[item.i],
+        this.y[item.i] - scroll,
+      );
+    }
   }
 
   private drawPulses(scroll: number, flows: Flow[]): void {
@@ -1024,8 +1260,8 @@ export class MindField {
       if (!this.spoken[i] || this.mode[i] !== FLOW || this.node[i] < 0) continue;
       const voice = this.voice[i];
       if (voice < 0.04) continue;
-      context.fillStyle = rgba(INK, 0.62 * voice);
-      context.fillText(this.word[i].replace(/[^a-z-]/gi, ''), this.x[i], this.y[i] - scroll - 9);
+      context.fillStyle = rgba(INK, 0.72 * voice);
+      context.fillText(this.word[i].replace(/[^a-z-]/gi, ''), this.x[i], this.y[i] - scroll - 10);
     }
   }
 

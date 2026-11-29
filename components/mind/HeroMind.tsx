@@ -55,6 +55,10 @@ const NAV_ITEMS = [
 const DEMO = ['what if sources disagree?', 'can you make it faster?', 'can you play the violin?'];
 const DEMO_KEY = 'mind-demo-seen';
 
+type Peek = { fact: number; left: number; top: number; above: boolean };
+
+const PEEK_WIDTH = 264;
+
 const factPosition = new Map(facts.map((fact, index) => [fact.id, index]));
 const totalWords = facts.reduce((sum, fact) => sum + displayWords(fact.text).length, 0);
 
@@ -120,6 +124,7 @@ export default function HeroMind() {
   const columnRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef(0);
+  const peekTimer = useRef(0);
   const demoTimer = useRef(0);
   const touched = useRef(false);
 
@@ -128,6 +133,8 @@ export default function HeroMind() {
   const [demoOver, setDemoOver] = useState(false);
   const [answer, setAnswer] = useState<{ result: SearchResult; question: string } | null>(null);
   const [pointing, setPointing] = useState(false);
+  /* The cluster being read, and where its card goes inside the hero */
+  const [peek, setPeek] = useState<Peek | null>(null);
 
   /* ---------- asking ---------- */
 
@@ -138,9 +145,8 @@ export default function HeroMind() {
         return;
       }
       const result = engine.search(question, { typing });
-      const solid = result.kind === 'found' || result.kind === 'overview';
-      /* Mid-word, keep what is on screen rather than flashing a refusal */
-      if (typing && !solid) return;
+      /* Mid-word, keep what is on screen rather than flashing a guess or a refusal */
+      if (typing && result.kind !== 'found') return;
       reportMs(result.ms);
       setAnswer(result.kind === 'empty' ? null : { result, question });
     },
@@ -276,31 +282,37 @@ export default function HeroMind() {
     field.ripple({ x: window.innerWidth / 2, y: window.scrollY + window.innerHeight * 0.4 });
   }, [field, offline]);
 
-  /* Hand each answer's words to the field so they can fly into place */
+  /* Hand the words of every answer and the open card to the field, so they can fly into place */
   useLayoutEffect(() => {
+    const hero = heroRef.current;
     const panel = panelRef.current;
-    if (!field || !panel) return;
+    if (!field || !hero || !panel) return;
+    const box = (element: Element) => {
+      const { left, top, width, height } = element.getBoundingClientRect();
+      return { left: left + window.scrollX, top: top + window.scrollY, width, height };
+    };
 
     const collect = () => {
-      const sentences = [...panel.querySelectorAll<HTMLElement>('[data-answer]')];
+      const card = hero.querySelector('[data-card]');
+      field.setAnswer(answer ? box(panel) : null);
+      field.setClear(card ? [box(card)] : []);
       field.assemble(
-        sentences.map((sentence) => {
+        [...hero.querySelectorAll<HTMLElement>('[data-answer]')].map((sentence) => {
           const style = getComputedStyle(sentence);
-          const bounds = sentence.getBoundingClientRect();
-          const middle = bounds.top + window.scrollY + bounds.height / 2;
+          const line = box(sentence);
+          const middle = line.top + line.height / 2;
+          const isCard = sentence.closest('[data-card]') !== null;
           return {
             fact: Number(sentence.dataset.answer),
             words: [...sentence.querySelectorAll('[data-word]')].map((word) => {
-              const box = word.getBoundingClientRect();
-              return {
-                x: box.left + window.scrollX + box.width / 2,
-                y: box.top + window.scrollY + box.height / 2,
-              };
+              const place = box(word);
+              return { x: place.left + place.width / 2, y: place.top + place.height / 2 };
             }),
             font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
             ink: style.color,
-            left: { x: bounds.left + window.scrollX - 14, y: middle },
-            right: { x: bounds.right + window.scrollX + 14, y: middle },
+            /* Cards sit next to their cluster, so they need no thread */
+            left: { x: isCard ? line.left : line.left - 14, y: middle },
+            right: { x: isCard ? line.left : line.left + line.width + 14, y: middle },
             onTakeoff: () => {
               sentence.dataset.state = 'flying';
             },
@@ -321,18 +333,54 @@ export default function HeroMind() {
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [field, answer]);
+  }, [field, answer, peek]);
 
   const overControl = (target: EventTarget) =>
-    target instanceof Element && Boolean(target.closest('a, button, input, [data-answer]'));
+    target instanceof Element && Boolean(target.closest('a, button, input, form, [data-answer]'));
+
+  const closePeek = useCallback(() => {
+    window.clearTimeout(peekTimer.current);
+    setPeek(null);
+  }, []);
 
   const point = (event: ReactPointerEvent) => {
-    if (!field || event.pointerType !== 'mouse') return;
-    const found = overControl(event.target)
+    const hero = heroRef.current;
+    if (!field || !hero || event.pointerType !== 'mouse') return;
+    const reading = answer?.result.hits.map((hit) => factPosition.get(hit.fact.id)) ?? [];
+    const near = overControl(event.target)
       ? -1
       : field.factAt({ x: event.pageX, y: event.pageY });
+    const found = reading.includes(near) ? -1 : near;
     field.hover(found);
     setPointing(found >= 0);
+
+    if (found === (peek?.fact ?? -1)) {
+      window.clearTimeout(peekTimer.current);
+      return;
+    }
+    window.clearTimeout(peekTimer.current);
+    peekTimer.current = window.setTimeout(
+      () => {
+        if (found < 0) {
+          setPeek(null);
+          return;
+        }
+        endDemo();
+        const centre = field.centreOf(found);
+        const top = centre.y - hero.offsetTop;
+        const above = top > hero.clientHeight * 0.6;
+        setPeek({
+          fact: found,
+          left: Math.max(
+            12,
+            Math.min(hero.clientWidth - PEEK_WIDTH - 12, centre.x - PEEK_WIDTH / 2),
+          ),
+          top: above ? top - 24 : top + 24,
+          above,
+        });
+      },
+      found < 0 ? 180 : 130,
+    );
   };
 
   /* Clicking a cluster asks the question it answers */
@@ -343,6 +391,7 @@ export default function HeroMind() {
     const fact = facts[found];
     const question = questionsFor[fact.id]?.[0] ?? fact.label;
     endDemo();
+    closePeek();
     setValue(question);
     ask(question, false);
   };
@@ -362,7 +411,11 @@ export default function HeroMind() {
       className="relative z-10 flex min-h-screen justify-center px-4 pb-16 pt-[max(4rem,8.5svh)]"
       style={{ cursor: pointing ? 'pointer' : undefined }}
       onPointerMove={point}
-      onPointerLeave={() => field?.hover(-1)}
+      onPointerLeave={() => {
+        field?.hover(-1);
+        setPointing(false);
+        closePeek();
+      }}
       onPointerUp={pick}
     >
       <motion.div
@@ -497,15 +550,60 @@ export default function HeroMind() {
                 </a>
               </div>
               <p className="mt-6 text-xs text-[var(--text-muted)]">
-                {facts.length} facts, {totalWords.toLocaleString('en-US')} words, one per dot.
+                {facts.length} facts, {totalWords.toLocaleString('en-US')} words, one per dot.{' '}
+                <span className="hidden [@media(hover:hover)]:inline">
+                  Point at a cluster to read it.
+                </span>
+                <span className="[@media(hover:hover)]:hidden">Tap a cluster to ask it.</span>
               </p>
               <div ref={panelRef} />
             </motion.div>
           )}
         </div>
       </motion.div>
+
+      {peek ? <PeekCard peek={peek} /> : null}
     </section>
   );
+}
+
+/* One fact, read in place */
+function PeekCard({ peek }: { peek: Peek }) {
+  const fact = facts[peek.fact];
+  return (
+    <div
+      key={fact.id}
+      data-card
+      aria-hidden="true"
+      className={`pointer-events-none absolute z-20 rounded-2xl border border-[var(--accent-border)] bg-white p-4 text-left shadow-[var(--shadow-hover)] ${
+        peek.above ? '-translate-y-full' : ''
+      }`}
+      style={{ left: peek.left, top: peek.top, width: PEEK_WIDTH }}
+    >
+      <p className="text-xs font-semibold text-[var(--text)]">{fact.label}</p>
+      <p
+        data-answer={peek.fact}
+        className="mind-answer mt-1.5 text-[13px] font-medium leading-5 text-[var(--text-sec)]"
+      >
+        <Words text={fact.text} />
+      </p>
+      <p className="mt-2 text-[11px] text-[var(--text-muted)]">{fact.source}</p>
+    </div>
+  );
+}
+
+function Words({ text, heat }: { text: string; heat?: number[] }) {
+  return displayWords(text).map((word, index) => (
+    <span key={`${word}-${index}`}>
+      <span
+        data-word
+        className={`mind-word ${(heat?.[index] ?? 0) >= 0.5 ? 'mind-word--lit' : ''}`}
+        style={heat ? ({ '--heat': heat[index].toFixed(2) } as CSSProperties) : undefined}
+      >
+        {word}
+      </span>{' '}
+    </span>
+  ));
 }
 
 function Answers({
@@ -577,17 +675,7 @@ function Answers({
                     : 'text-sm font-medium leading-6 text-[var(--text-sec)]'
                 }`}
               >
-                {displayWords(hit.fact.text).map((word, index) => (
-                  <span key={`${word}-${index}`}>
-                    <span
-                      data-word
-                      className={`mind-word ${hit.heat[index] >= 0.5 ? 'mind-word--lit' : ''}`}
-                      style={{ '--heat': hit.heat[index].toFixed(2) } as CSSProperties}
-                    >
-                      {word}
-                    </span>{' '}
-                  </span>
-                ))}
+                <Words text={hit.fact.text} heat={hit.heat} />
               </p>
               <p className="mt-1 flex flex-wrap items-center gap-x-3 text-xs text-[var(--text-muted)]">
                 <SourceLink href={hit.fact.href} label={hit.fact.source} />

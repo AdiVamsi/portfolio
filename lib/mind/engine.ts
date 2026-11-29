@@ -335,8 +335,11 @@ export class SearchEngine {
     if (!queries.length) return finish({ kind: 'none', hits: [], missing, unsupported: [] });
 
     const { best, ranked } = this.rank(queries);
-    const unsupported = queries
+    const unknown = queries
       .filter((query, position) => !query.partial && best[position] < 0.34 && !GENERIC.has(query.word))
+      .sort((a, b) => b.weight - a.weight);
+    const unsupported = unknown
+      .filter((query) => query.weight >= unknown[0].weight * 0.75)
       .map((query) => query.word);
 
     const signals = this.signals(queries, best, ranked);
@@ -352,7 +355,9 @@ export class SearchEngine {
     const chosen: typeof ranked = [];
     for (const candidate of ranked) {
       if (chosen.length >= limit) break;
-      if (candidate.score < ranked[0].score * 0.45) break;
+      /* With a certain answer on top, loosely related facts are only noise */
+      const share = ranked[0].asked >= 0.95 ? 0.64 : 0.45;
+      if (candidate.score < ranked[0].score * share) break;
       const repeated = chosen.some(
         (item) =>
           item.entry.fact.source === candidate.entry.fact.source &&
@@ -506,17 +511,36 @@ export class SearchEngine {
   }
 
   private heat(entry: IndexedFact, queries: Query[]): number[] {
-    return entry.display.map((parts) =>
+    const content = entry.display.map((parts) => parts.filter((part) => !isFiller(part)));
+    const direct = content.map((parts) =>
       Math.max(
         0,
-        ...parts
-          .filter((part) => !isFiller(part))
-          .map((part) => {
-            const target = [this.term(part)];
-            return Math.max(0, ...queries.map((query) => this.support(query, target)));
-          }),
+        ...parts.map((part) => {
+          const target = [this.term(part)];
+          return Math.max(0, ...queries.map((query) => this.support(query, target)));
+        }),
       ),
     );
+    if (Math.max(0, ...direct) >= 0.5) return direct;
+
+    /* Matched as a whole question, so mark the words that name what the fact is about */
+    const named = new Set(wordsOf(entry.fact.label).filter((word) => !isFiller(word)).map(stem));
+    const essence = content.map((parts) => (parts.some((part) => named.has(stem(part))) ? 0.6 : 0));
+    if (essence.some(Boolean)) return essence;
+
+    const question = this.sentenceVector(queries.map((query) => query.word));
+    if (!question) return direct;
+    const closeness = content.map((parts) =>
+      Math.max(
+        0,
+        ...parts.map((part) => {
+          const { vector } = this.term(part);
+          return vector && !GENERIC.has(part) ? dot(question, vector) : 0;
+        }),
+      ),
+    );
+    const bar = [...closeness].sort((x, y) => y - x)[1] ?? 0;
+    return closeness.map((value) => (value > 0 && value >= bar ? 0.6 : 0));
   }
 
   /* ---------- question parsing ---------- */
