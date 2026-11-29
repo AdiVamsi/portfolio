@@ -1,0 +1,9 @@
+{
+  "file": "model-d3093c34ac.bin",
+  "bytes": 555640,
+  "dims": 128,
+  "tokens": 7386,
+  "bits": 4,
+  "source": "minishlab/potion-base-4M",
+  "revision": "9b3cff412d30be9ae8603fe10224c224f3401869"
+}

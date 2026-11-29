@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
+    "eval:search": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/eval-search.ts",
+    "prebuild": "npm run eval:search",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"

@@ -1,0 +1,19 @@
+{
+  "facts": 70,
+  "published": {
+    "passed": 43,
+    "total": 47
+  },
+  "regression": {
+    "passed": 261,
+    "total": 273
+  },
+  "refused": {
+    "passed": 128,
+    "total": 132
+  },
+  "unlisted": {
+    "passed": 83,
+    "total": 83
+  }
+}
