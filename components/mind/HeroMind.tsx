@@ -61,7 +61,6 @@ type Answer = { result: SearchResult; question: string; settled: boolean };
 type Peek = { fact: number; x: number; y: number; nx: number; ny: number };
 
 const factPosition = new Map(facts.map((fact, index) => [fact.id, index]));
-const totalWords = facts.reduce((sum, fact) => sum + displayWords(fact.text).length, 0);
 
 const container = {
   hidden: {},
@@ -519,9 +518,15 @@ export default function HeroMind() {
 
             <motion.p
               variants={item}
-              className="mind-title mx-auto max-w-[15.5rem] text-balance text-[13px] font-medium leading-6 text-[var(--text-muted)] lg:max-w-2xl lg:text-base lg:leading-7"
+              className="mind-title mx-auto max-w-[15.5rem] text-balance text-sm font-medium leading-6 text-[var(--text-sec)] lg:max-w-md lg:text-lg lg:leading-8"
             >
-              Generative AI Engineer | RAG, AI Agents &amp; LLM Evaluation | Python, FastAPI, AWS
+              {contact.headline}
+            </motion.p>
+            <motion.p
+              variants={item}
+              className="mind-place mt-1 text-xs leading-5 text-[var(--text-muted)] lg:mt-1.5 lg:text-sm"
+            >
+              {contact.place}
             </motion.p>
           </div>
 
@@ -618,18 +623,17 @@ export default function HeroMind() {
                 }
                 className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)] px-4 py-2 text-sm font-medium text-[var(--text)] transition-opacity hover:opacity-80"
               >
-                Explore in chat
+                Chat with me
               </button>
               <a
                 href="#projects"
                 className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-sec)] transition-opacity hover:opacity-80"
               >
-                See featured projects
+                See my work
                 <ArrowDownRight size={15} className="text-[var(--accent)]" />
               </a>
             </div>
             <p className="mind-stats mx-auto mt-4 max-w-[22rem] text-xs leading-5 text-[var(--text-muted)]">
-              {facts.length} facts, {totalWords.toLocaleString('en-US')} words, one per line.{' '}
               <span className="hidden [@media(hover:hover)]:inline">
                 Point at the dial to read it.
               </span>

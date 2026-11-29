@@ -16,7 +16,7 @@ export const degrees: Degree[] = [
     location: 'San Antonio, TX',
     gpa: '3.6/4.0',
     summary:
-      'Graduate work focused on information technology, systems thinking, software delivery, and applied technical problem solving.',
+      'Software systems, data and analytics, and how IT gets run.',
     focus: ['Information Technology', 'Software systems', 'Data and analytics', 'IT management'],
   },
   {
@@ -25,7 +25,7 @@ export const degrees: Degree[] = [
     period: 'Jun 2016 – Jun 2020',
     location: 'Hyderabad, India',
     summary:
-      'Computer science foundation in core engineering concepts that still shapes how I approach system design and implementation.',
+      'The core of computer science, from algorithms to distributed systems.',
     focus: [
       'Algorithms',
       'Data structures',
@@ -38,4 +38,4 @@ export const degrees: Degree[] = [
 ];
 
 export const educationNote =
-  'My academic path combines strong software engineering fundamentals with more recent applied AI and systems work.';
+  'Computer science first, then a master’s in information technology.';

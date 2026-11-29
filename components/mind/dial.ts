@@ -782,7 +782,8 @@ export class MindDial {
     if (!this.now) return;
     const { context } = this;
     const { x, y, r } = this.now.circle;
-    const resting = (1 - this.unroll * 2.4) * (1 - this.fold * 2.4) * clamp((this.drawn - 0.75) * 4);
+    const away = Math.max(this.unroll, this.fold);
+    const resting = clamp(1 - away * 2.4) * clamp((this.drawn - 0.75) * 4);
     const roomy = r >= 260 && x - r > 128;
     context.textBaseline = 'middle';
 
@@ -841,7 +842,8 @@ export class MindDial {
   private drawSpoken(hand: number): Box | null {
     if (!this.now) return null;
     const { circle } = this.now;
-    const resting = (1 - this.unroll * 3) * (1 - this.fold * 3) * clamp((this.drawn - 0.85) * 6);
+    const away = Math.max(this.unroll, this.fold);
+    const resting = clamp(1 - away * 3) * clamp((this.drawn - 0.85) * 6);
     if (resting <= 0.02 || circle.r < 260) return null;
 
     let current = -1;

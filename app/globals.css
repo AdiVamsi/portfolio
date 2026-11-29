@@ -1226,7 +1226,8 @@ button:focus-visible {
   @media (max-height: 700px) {
     .mind-portrait { width: 3.75rem; height: 3.75rem; }
     .mind-name { font-size: 2.25rem; line-height: 1.15; }
-    .mind-title { font-size: 0.875rem; line-height: 1.5; }
+    .mind-title { font-size: 0.9375rem; line-height: 1.5; }
+    .mind-place { display: none; }
   }
 
   .mind-hero[data-active='true'] {

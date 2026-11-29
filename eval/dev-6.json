@@ -1,0 +1,35 @@
+{
+  "note": "Everyday recruiter questions, added after a review of the rewritten copy found some of them answered badly. Tuning data.",
+  "answerable": [
+    { "q": "what languages do you know", "facts": ["skill-languages"] },
+    { "q": "which programming languages are you best at", "facts": ["skill-languages"] },
+    { "q": "what is your tech stack", "facts": ["skill-languages", "skill-llm", "skill-retrieval", "skill-agents", "skill-ml", "skill-backend", "skill-shipping"] },
+    { "q": "do you know python", "facts": ["role-heb-toolkit-0", "role-heb-toolkit-5", "role-microsoft-toolkit-0", "role-microsoft-3", "skill-languages", "skill-llm", "agent-hub-stack", "insurance-claim-rag-stack"] },
+    { "q": "have you used kafka in production", "facts": ["role-heb-toolkit-6"] },
+    { "q": "how do you do ci/cd", "facts": ["role-heb-toolkit-8", "skill-shipping", "role-microsoft-3", "role-microsoft-toolkit-6"] },
+    { "q": "do you have azure experience", "facts": ["role-microsoft-toolkit-6", "role-microsoft-toolkit-5"] },
+    { "q": "what did you use at microsoft", "facts": ["role-microsoft-toolkit-0", "role-microsoft-toolkit-1", "role-microsoft-toolkit-5", "role-microsoft-toolkit-6", "role-microsoft-summary"] },
+    { "q": "why did you get into AI", "facts": ["about-why"] },
+    { "q": "what excites you about AI", "facts": ["about-why"] },
+    { "q": "what kind of team do you want to join", "facts": ["about-team"] },
+    { "q": "what do you do outside of work", "facts": ["about-outside"] },
+    { "q": "hobbies", "facts": ["about-outside"] },
+    { "q": "what do you do when a service times out", "facts": ["role-microsoft-4", "role-microsoft-toolkit-3"] },
+    { "q": "are you aws certified", "facts": ["certification-1"] },
+    { "q": "where did you go to school", "facts": ["education-0", "education-1"] },
+    { "q": "can you start immediately", "facts": ["contact-location"] },
+    { "q": "what jobs are you open to", "facts": ["contact-roles"] }
+  ],
+  "offTopic": [
+    "best gym near me",
+    "which city has the best food",
+    "do you like pizza",
+    "what team won the game last night",
+    "plan my vacation"
+  ],
+  "notListed": [
+    { "q": "do you know terraform", "term": "terraform" },
+    { "q": "angular", "term": "angular" },
+    { "q": "have you used snowflake", "term": "snowflake" }
+  ]
+}

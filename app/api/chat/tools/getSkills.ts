@@ -7,12 +7,7 @@ export const getSkills = tool({
   inputSchema: z.object({}),
   execute: async () => {
     return {
-      strengths: [
-        'LLM application development',
-        'Retrieval and AI agents',
-        'Evaluation and regression testing',
-        'Python backend engineering',
-      ],
+      strengths: ['AI assistants', 'Retrieval', 'Evaluation', 'Python backends'],
       groups: skillGroups,
       workflowStyle,
       deepeningIn: ['LangGraph agents', 'Multi-agent systems', 'RAG evaluation', 'Production LLM ops'],

@@ -74,9 +74,11 @@ export const OVERVIEW_PATTERNS = [
   /^(hi|hello|hey|yo|hola|namaste)\b/,
   /\b(about (you|yourself|adi)|who are you|who is adi|introduce yourself|your story)\b/,
   /\bwhy (should|would) (we|i|they) (hire|pick|choose)\b|\bwhy you\b/,
+  /\b(good|great|right|strong) (fit|match|candidate)\b/,
   /\b(strengths?|superpower|stand out|proud(est)?|achievements?|accomplishments?)\b/,
   /\b(best|favou?rite|main|top|coolest|flagship) (work|project|projects|thing)\b/,
   /^(your )?(projects?|portfolio|work|highlights|overview|summary)$/,
+  /^((what('?s| is)|tell me about|describe|walk me through) )?(your )?(work |professional )?(experience|background|career)\W*$/,
   /^what (have|did) you (built|build|made|make|done|do)( so far)?\W*$/,
 ];
 
@@ -121,8 +123,9 @@ export const TECH_ALIASES: Record<string, string> = {
   elastic: 'elasticsearch',
 };
 
-/* Two-word names that mean one technology */
+/* Phrases that mean one word */
 export const TECH_PHRASES: Array<[RegExp, string]> = [
+  [/\btim(e|es|ed|ing) out\b/g, 'timeout'],
   [/\breact native\b/g, 'reactnative'],
   [/\bruby on rails\b/g, 'ruby'],
   [/\bpower bi\b/g, 'powerbi'],
@@ -211,6 +214,7 @@ export const CONCEPTS: Array<[string, string]> = [
   ['p99', 'percentile latency'],
   ['sla', 'percentile latency'],
   ['sale', 'lead leads crm'],
+  ['shop', 'businesses retail'],
   ['internal tool', 'engineers oncall assistant'],
   ['own machine', 'local'],
   ['laptop', 'local'],

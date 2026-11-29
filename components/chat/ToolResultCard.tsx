@@ -60,13 +60,12 @@ type ExperienceRole = {
   location?: string;
   summary?: string;
   highlights?: string[];
-  impact?: string;
-  toolkit?: Array<{ label: string; items: string[] }>;
+  result?: string;
+  tools?: string[];
 };
 
 type ExperienceData = {
   roles?: ExperienceRole[];
-  throughline?: string;
 };
 
 type Degree = {
@@ -656,7 +655,7 @@ function ExperienceCard({ data }: { data: ExperienceData }) {
             </div>
 
             <p className="mt-4 text-sm leading-7" style={{ color: 'var(--text)' }}>
-              {role.impact}
+              {role.result}
             </p>
 
             <div className="mt-4 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
@@ -674,34 +673,17 @@ function ExperienceCard({ data }: { data: ExperienceData }) {
               </div>
 
               <div>
-                {role.toolkit?.map(({ label, items }) => (
-                  <div key={label} className="mb-4">
-                    <p className="text-xs font-semibold" style={{ color: 'var(--text-sec)' }}>
-                      {label}
-                    </p>
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {items.map((item) => (
-                        <Badge key={item}>{item}</Badge>
-                      ))}
-                    </div>
-                  </div>
-                ))}
+                <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
+                  Tools
+                </p>
+                <p className="mt-3 text-sm leading-6" style={{ color: 'var(--text-sec)' }}>
+                  {role.tools?.join(', ')}
+                </p>
               </div>
             </div>
           </div>
         ))}
       </div>
-
-      {data.throughline && (
-        <div className="mt-5 rounded-[1.5rem] border p-4" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
-          <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-            Throughline
-          </p>
-          <p className="mt-3 text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
-            {data.throughline}
-          </p>
-        </div>
-      )}
     </SurfaceCard>
   );
 }

@@ -1,4 +1,5 @@
-export type Toolkit = { label: string; items: string[] };
+/* A short sentence about some of the tools used in a role */
+export type ToolLine = { label: string; text: string };
 
 export type Role = {
   slug: string;
@@ -7,10 +8,13 @@ export type Role = {
   period: string;
   current: boolean;
   location: string;
+  /* In the first person, the way it reads on the page */
   summary: string;
+  result: string;
   highlights: string[];
-  impact: string;
-  toolkit: Toolkit[];
+  /* The few worth naming on the page. The rest are in toolkit, for search and chat. */
+  tools: string[];
+  toolkit: ToolLine[];
 };
 
 export const roles: Role[] = [
@@ -22,69 +26,64 @@ export const roles: Role[] = [
     current: false,
     location: 'San Antonio, TX',
     summary:
-      'Built a Python and FastAPI assistant for curbside pickup and delivery support, combining live order data, policy retrieval, and human escalation.',
+      'I built a support assistant for curbside pickup and delivery. It checks live orders, looks up the right policy, and hands off to a person when it should.',
+    result:
+      'In testing, top-three retrieval accuracy went from 78% to 89%, and slow replies got about a second faster.',
     highlights: [
-      'Built a Python and FastAPI assistant for curbside pickup and delivery support; in a pilot covering 120 order-status inquiries, median lookup time fell from 3 minutes to 2 minutes per inquiry',
-      'Connected the assistant to order and fulfillment APIs through read-only function calls, using live records for pickup status and a separate retrieval pipeline for substitution and refund policies',
-      'Built a 240-question evaluation set with support reviewers; adding policy-version filters and reranking improved top-three retrieval accuracy from 78% to 89% on held-out questions',
-      'Added escalation rules for stale orders, unavailable items, and refund requests that required approval, and tested all 36 escalation cases before each release',
-      'Reduced 95th-percentile response time from 4.2 to 3.1 seconds in a 25-user load test by caching policy lookups and running independent API calls concurrently',
-      'Reviewed unresolved conversations with support leads and converted 28 recurring failure cases into regression tests for prompt, tool, and policy updates',
+      'In a pilot of 120 order-status questions, the median lookup went from 3 minutes to 2.',
+      'The assistant reads orders through read-only function calls, so it can look things up but not change them. Refund and substitution policies come from a separate retrieval pipeline.',
+      'I built a 240-question test set with support reviewers. Filtering by policy version and reranking took top-three retrieval accuracy from 78% to 89% on questions I had held out.',
+      'Stale orders, unavailable items, and refunds that need approval go to a person. I tested all 36 of those cases before each release.',
+      'I got 95th-percentile response time from 4.2 down to 3.1 seconds in a 25-user load test, by caching policy lookups and running independent API calls at the same time.',
+      'I went through unresolved conversations with support leads and turned 28 recurring failures into regression tests for prompts, tools, and policies.',
     ],
-    impact:
-      'The assistant paired live API data with retrieval and clear escalation rules, and every change was measured against an evaluation set and regression tests.',
+    tools: [
+      'Python',
+      'FastAPI',
+      'LangGraph',
+      'ChromaDB',
+      'PostgreSQL',
+      'Redis',
+      'Kafka',
+      'AWS',
+      'Kubernetes',
+    ],
     toolkit: [
       {
-        label: 'LLM and retrieval',
-        items: [
-          'Python',
-          'RAG',
-          'Embeddings',
-          'Vector Search',
-          'ChromaDB',
-          'Metadata Filtering',
-          'Reranking',
-          'LangChain',
-          'LangGraph',
-          'OpenAI API',
-          'Claude',
-          'Gemini',
-          'Prompt Engineering',
-          'Function Calling',
-          'Structured Outputs',
-        ],
+        label: 'Models',
+        text: 'At H-E-B I worked in Python with the OpenAI API, Claude, and Gemini, using prompt engineering, function calling, and structured outputs.',
       },
       {
-        label: 'Safety and evaluation',
-        items: [
-          'LLM Evaluation',
-          'Guardrails',
-          'Escalation Rules',
-          'Human-in-the-Loop Review',
-          'Prompt and Tool Regression Testing',
-          'Load Testing',
-        ],
+        label: 'Retrieval',
+        text: 'Retrieval at H-E-B was RAG with embeddings, vector search in ChromaDB, metadata filtering, and reranking.',
       },
       {
-        label: 'Backend and platform',
-        items: [
-          'FastAPI',
-          'REST API Integration',
-          'Async Python',
-          'Response Caching',
-          'Redis',
-          'PostgreSQL',
-          'SQL',
-          'Kafka',
-          'Airflow',
-          'AWS (Bedrock, Lambda, ECS, S3)',
-          'Docker',
-          'Kubernetes',
-          'GitHub Actions',
-          'CI/CD',
-          'OpenTelemetry',
-          'Production Monitoring',
-        ],
+        label: 'LangChain and LangGraph',
+        text: 'I used LangChain and LangGraph at H-E-B.',
+      },
+      {
+        label: 'Keeping it safe',
+        text: 'To keep the assistant safe at H-E-B I used guardrails, escalation rules, and human-in-the-loop review.',
+      },
+      {
+        label: 'Testing it',
+        text: 'At H-E-B I relied on LLM evaluation, load testing, and regression tests for prompts and tools.',
+      },
+      {
+        label: 'Backend',
+        text: 'For the backend at H-E-B I used FastAPI, async Python, REST APIs, SQL, PostgreSQL, Redis, and response caching.',
+      },
+      {
+        label: 'Kafka and Airflow',
+        text: 'I used Kafka and Airflow at H-E-B.',
+      },
+      {
+        label: 'AWS and containers',
+        text: 'At H-E-B I used AWS (Bedrock, Lambda, ECS, S3), Docker, and Kubernetes.',
+      },
+      {
+        label: 'Releases and monitoring',
+        text: 'For releases and production monitoring at H-E-B I used GitHub Actions, CI/CD, and OpenTelemetry.',
       },
     ],
   },
@@ -96,65 +95,56 @@ export const roles: Role[] = [
     current: false,
     location: 'Hyderabad, India',
     summary:
-      'Developed and maintained REST endpoints for a distributed backend service, with a focus on latency, traceability, and test automation.',
+      'I built and looked after REST endpoints for a distributed backend service, made them faster, and made failures easier to trace.',
+    result:
+      'In load tests, a busy endpoint went from 480 to 350 ms. Manual release checks went from 90 minutes to 55.',
     highlights: [
-      'Developed and maintained REST endpoints for a distributed backend service, adding input validation and contract tests across 8 endpoints used by downstream services',
-      'Cut 95th-percentile latency on a frequently used endpoint from 480 ms to 350 ms in load tests by batching database reads and removing a redundant service call',
-      'Added correlation IDs and structured logs across 3 services so on-call engineers could trace a failed request from the API entry point to the downstream dependency',
-      'Automated 45 API regression checks in Python and integrated them into CI, reducing manual release verification from 90 to 55 minutes per release',
-      'Reproduced intermittent timeout failures under load, added bounded retries for transient errors, and added regression coverage for timeouts, duplicate requests, and partial responses',
+      'I built and maintained REST endpoints, and added input validation and contract tests across 8 endpoints that other services depended on.',
+      'I cut 95th-percentile latency on a busy endpoint from 480 to 350 ms in load tests, by batching database reads and dropping a redundant service call.',
+      'I added correlation IDs and structured logs across 3 services, so whoever was on call could follow a failed request from the API to the service behind it.',
+      'I automated 45 API regression checks in Python and put them in CI. Manual release checks went from 90 minutes to 55.',
+      'I reproduced intermittent timeouts under load, then added bounded retries and tests for timeouts, duplicate requests, and partial responses.',
     ],
-    impact:
-      'Built a strong foundation in distributed backend services: API contracts, performance, observability, and failure handling.',
+    tools: [
+      'Python',
+      'Java',
+      'C#',
+      'Spring Boot',
+      'Azure',
+      'Cosmos DB',
+      'SQL Server',
+      'Docker',
+      'Kubernetes',
+    ],
     toolkit: [
       {
-        label: 'APIs and services',
-        items: [
-          'Python',
-          'Java',
-          'C#',
-          'Spring Boot',
-          'REST APIs',
-          'Microservices',
-          'Distributed Systems',
-          'API Contract Testing',
-          'Input Validation',
-          'API Testing',
-          'API Regression Automation',
-        ],
+        label: 'Languages',
+        text: 'At Microsoft I worked in Python, Java, and C#, and used Spring Boot.',
       },
       {
-        label: 'Reliability and diagnostics',
-        items: [
-          'Latency Profiling',
-          'Database Read Batching',
-          'Retry and Timeout Handling',
-          'Duplicate-Request Handling',
-          'Correlation IDs and Request Tracing',
-          'Structured Logging',
-          'On-Call Diagnostics',
-          'Production Monitoring',
-          'Load Testing',
-        ],
+        label: 'Services',
+        text: 'At Microsoft I worked on REST APIs, microservices, and distributed systems.',
       },
       {
-        label: 'Data and platform',
-        items: [
-          'SQL',
-          'PostgreSQL',
-          'Azure (App Service, AKS, Functions)',
-          'Cosmos DB',
-          'Azure SQL',
-          'SQL Server',
-          'Docker',
-          'Kubernetes',
-          'CI',
-          'Git',
-        ],
+        label: 'API testing',
+        text: 'At Microsoft I did API testing, contract tests, input validation, and API regression automation.',
+      },
+      {
+        label: 'Reliability',
+        text: 'Reliability work at Microsoft was latency profiling, load testing, batching database reads, and handling retries, timeouts, and duplicate requests.',
+      },
+      {
+        label: 'Diagnostics',
+        text: 'For on-call diagnostics at Microsoft I used correlation IDs, request tracing, structured logging, and production monitoring.',
+      },
+      {
+        label: 'Databases',
+        text: 'For data at Microsoft I used SQL, SQL Server, Azure SQL, PostgreSQL, and Cosmos DB.',
+      },
+      {
+        label: 'Azure and containers',
+        text: 'At Microsoft I used Azure (App Service, AKS, Functions), Docker, Kubernetes, CI, and Git.',
       },
     ],
   },
 ];
-
-export const throughline =
-  'Across both roles, the common thread is dependable systems: clear API contracts, measured latency, regression coverage, and AI features that know when to hand off to a person.';

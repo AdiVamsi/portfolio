@@ -22,7 +22,7 @@ const cormorant = Cormorant_Garamond({
 export const metadata: Metadata = {
   title: 'Adi Vamsi Sai — Generative AI Engineer',
   description:
-    'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
+    'I build AI assistants that check their facts and know when to ask a person. Generative AI engineer in San Antonio, six years in software.',
   keywords: [
     'Adi Vamsi Sai',
     'AI Engineer',
@@ -57,14 +57,14 @@ export const metadata: Metadata = {
     locale: 'en_US',
     title: 'Adi Vamsi Sai — Generative AI Engineer',
     description:
-      'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
+      'I build AI assistants that check their facts and know when to ask a person. Generative AI engineer in San Antonio, six years in software.',
     siteName: 'Adi Vamsi Sai — Portfolio',
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Adi Vamsi Sai — Generative AI Engineer',
     description:
-      'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
+      'I build AI assistants that check their facts and know when to ask a person. Generative AI engineer in San Antonio, six years in software.',
   },
   robots: {
     index: true,

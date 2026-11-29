@@ -15,8 +15,7 @@ export const getContact = tool({
       availability: `${contact.openTo} ${contact.availability}`,
       preferredContact: 'Email or LinkedIn',
       resumeUrl: contact.resumeUrl,
-      note:
-        'Happy to share more detail on architecture choices, project walkthroughs, and recent AI workflow work.',
+      note: 'Happy to walk you through any of the projects.',
     };
   },
 });

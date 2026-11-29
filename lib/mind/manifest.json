@@ -1,8 +1,8 @@
 {
-  "file": "model-f5b5ee48bf.bin",
-  "bytes": 557196,
+  "file": "model-ac3e2e5ea9.bin",
+  "bytes": 558764,
   "dims": 128,
-  "tokens": 7407,
+  "tokens": 7428,
   "bits": 4,
   "source": "minishlab/potion-base-4M",
   "revision": "9b3cff412d30be9ae8603fe10224c224f3401869"

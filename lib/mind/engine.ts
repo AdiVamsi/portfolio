@@ -166,6 +166,8 @@ type IndexedFact = {
   terms: Term[];
   /* Words found only in the name of the project or employer */
   nameOnly: Set<string>;
+  /* Words searched but not shown in the answer */
+  unseen: Set<string>;
   topic: Float32Array | null;
   questions: Array<Float32Array | null>;
   questionStems: Array<Set<string>>;
@@ -178,7 +180,10 @@ const VECTOR_MAX = 0.86;
 const ALTERNATE_WEIGHT = 0.8;
 const LIST_WEIGHT = 0.9;
 const NAME_WEIGHT = 0.9;
+/* Asked about a technology, an answer that never names it is hardly an answer */
+const UNSEEN_TECH_WEIGHT = 0.4;
 const SAME_QUESTION = 0.72;
+const CERTAIN = 0.95;
 const STRAY_LIMIT = 0.5;
 const EVERYDAY_FLOOR = 0.25;
 /* Typical length of a mid-frequency word vector in the model */
@@ -248,6 +253,8 @@ export class SearchEngine {
   private readonly cache = new Map<string, Term>();
   private readonly corpusStems = new Set<string>();
   private readonly spellings: string[];
+  /* Every listed question, word for word, and the fact that answers it */
+  private readonly known = new Map<string, IndexedFact>();
   private readonly everyday: Float32Array[];
   private readonly work: Float32Array[];
 
@@ -283,6 +290,7 @@ export class SearchEngine {
     this.index = facts.map((fact, position) => {
       const unique = [...new Set(wordsPerFact[position])].filter((word) => !isFiller(word));
       const own = new Set(ownWords[position]);
+      const seen = new Set(wordsOf(`${fact.text} ${fact.source}`));
       const questions = (questionsFor[fact.id] ?? []).map(wordsOf);
 
       return {
@@ -290,6 +298,7 @@ export class SearchEngine {
         position,
         terms: unique.map((word) => this.term(word)),
         nameOnly: new Set(unique.filter((word) => !own.has(word))),
+        unseen: new Set(unique.filter((word) => !seen.has(word))),
         topic: this.sentenceVector(wordsOf(fact.text)),
         questions: questions.map((words) => this.sentenceVector(words)),
         questionStems: questions.map(
@@ -298,6 +307,12 @@ export class SearchEngine {
         display: displayTerms(displayWords(fact.text)),
       };
     });
+
+    for (const entry of this.index) {
+      for (const question of questionsFor[entry.fact.id] ?? []) {
+        this.known.set(wordsOf(question).join(' '), entry);
+      }
+    }
   }
 
   get size(): number {
@@ -334,6 +349,14 @@ export class SearchEngine {
     const general = OVERVIEW_PATTERNS.some((pattern) => pattern.test(cleaned));
     const onlyBroad = !missing.length && queries.every((query) => BROAD.has(query.word));
 
+    /* "Why AI?" is all filler to the rest of the search, but it is a question with an answer */
+    const known = this.known.get(words.join(' '));
+    if (known && !general && queries.every((query) => GENERIC.has(query.word))) {
+      const scores = this.index.map((entry) => (entry === known ? 1 : 0));
+      const hit = { fact: known.fact, score: 1, heat: this.heat(known, queries) };
+      return finish({ kind: 'found', hits: [hit], missing, unsupported: [] }, scores);
+    }
+
     if (!queries.length && words.some((word) => /^\d+$/.test(word))) {
       return finish({ kind: 'none', hits: [], missing, unsupported: [] });
     }
@@ -360,28 +383,33 @@ export class SearchEngine {
     const signals = this.signals(queries, best, ranked);
     const vague = queries.length === 1 && GENERIC.has(queries[0].word) && signals.same === 0;
     const elsewhere = signals.stray >= STRAY_LIMIT && signals.same < 0.6;
-    if (vague || elsewhere || confidence(signals, this.model !== null) < THRESHOLD) {
+    const unsure = confidence(signals, this.model !== null) < THRESHOLD;
+    if (!known && (vague || elsewhere || unsure)) {
       return finish({ kind: 'none', hits: [], missing, unsupported });
     }
 
     const scores = this.index.map(() => 0);
     for (const { entry, score } of ranked) scores[entry.position] = clamp(score);
 
-    const chosen: typeof ranked = [];
-    for (const candidate of ranked) {
-      if (chosen.length >= limit) break;
-      /* With a certain answer on top, loosely related facts are only noise */
-      const share = ranked[0].asked >= 0.95 ? 0.64 : 0.45;
-      if (candidate.score < ranked[0].score * share) break;
-      const repeated = chosen.some(
-        (item) =>
-          item.entry.fact.source === candidate.entry.fact.source &&
-          item.entry.topic &&
-          candidate.entry.topic &&
-          dot(item.entry.topic, candidate.entry.topic) > 0.88,
-      );
-      if (!repeated) chosen.push(candidate);
-    }
+    /* With a certain answer on top, loosely related facts are only noise */
+    const share = ranked[0].asked >= CERTAIN ? 0.64 : 0.45;
+    const worthy = ranked.filter(({ score }) => score >= ranked[0].score * share);
+    const chosen: Ranked[] = [];
+    const take = (candidates: Ranked[], onePerPlace: boolean) => {
+      for (const candidate of candidates) {
+        if (chosen.length >= limit) return;
+        const { fact, topic } = candidate.entry;
+        const skip = chosen.some(({ entry }) => {
+          if (entry.fact.source !== fact.source) return false;
+          return onePerPlace || (entry.topic && topic && dot(entry.topic, topic) > 0.88);
+        });
+        if (!skip) chosen.push(candidate);
+      }
+    };
+    /* A technology is better shown in three places than three times in one */
+    if (queries.every((query) => query.exactOnly)) take(worthy, true);
+    take(worthy.filter((candidate) => !chosen.includes(candidate)), false);
+    chosen.sort((a, b) => b.score - a.score);
 
     return finish(
       {
@@ -445,7 +473,7 @@ export class SearchEngine {
     const ranked = this.index.map((entry) => {
       let sum = 0;
       queries.forEach((query, position) => {
-        const support = this.support(query, entry.terms, entry.fact.list, entry.nameOnly);
+        const support = this.support(query, entry.terms, entry);
         best[position] = Math.max(best[position], support);
         sum += query.weight * support;
       });
@@ -477,7 +505,8 @@ export class SearchEngine {
         asked,
         words,
         topic,
-        score: entry.fact.list && !onlyTech ? score * LIST_WEIGHT : score,
+        /* A list is weaker evidence, unless it answers exactly this question */
+        score: entry.fact.list && !onlyTech && asked < CERTAIN ? score * LIST_WEIGHT : score,
       };
     });
 
@@ -489,18 +518,16 @@ export class SearchEngine {
     return clamp((cosine - 0.2) / 0.7);
   }
 
-  private support(
-    query: Query,
-    terms: Term[],
-    listed = false,
-    nameOnly?: Set<string>,
-  ): number {
+  private support(query: Query, terms: Term[], entry?: IndexedFact): number {
+    const listed = entry?.fact.list ?? false;
     let best = 0;
     let related = 0;
 
     for (const term of terms) {
-      const match = this.similarity(query, term, query.exactOnly || listed, query.partial);
-      best = Math.max(best, nameOnly?.has(term.word) ? match * NAME_WEIGHT : match);
+      let match = this.similarity(query, term, query.exactOnly || listed, query.partial);
+      if (entry?.nameOnly.has(term.word)) match *= NAME_WEIGHT;
+      if (query.exactOnly && entry?.unseen.has(term.word)) match *= UNSEEN_TECH_WEIGHT;
+      best = Math.max(best, match);
       if (best >= 1) return 1;
       for (const alternate of query.alternates) {
         if (this.similarity(alternate, term, true, false) >= 1) {

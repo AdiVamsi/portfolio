@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { facts } from '../lib/evidence.ts';
 import { parseModel, SearchEngine, SIGNALS, type Signals } from '../lib/mind/engine.ts';
 
-type Question = { q: string; expect: string[]; field?: 'source' };
+type Question = { q: string; facts: string[] };
 type QuestionSet = { answerable: Question[]; offTopic: string[] };
 
 const root = new URL('../', import.meta.url);
@@ -23,13 +23,7 @@ const sets = readdirSync(new URL('eval/', root))
   .map((name) => JSON.parse(readFileSync(new URL(`eval/${name}`, root), 'utf8')) as QuestionSet);
 
 const passes = (question: Question, found: typeof facts) =>
-  found.some((fact) =>
-    question.expect.some((phrase) =>
-      (question.field === 'source' ? fact.source : fact.text)
-        .toLowerCase()
-        .includes(phrase.toLowerCase()),
-    ),
-  );
+  found.some((fact) => question.facts.includes(fact.id));
 
 type Sample = { x: number[]; y: 0 | 1; q: string };
 

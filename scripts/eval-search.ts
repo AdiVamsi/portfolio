@@ -6,7 +6,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { facts } from '../lib/evidence.ts';
 import { parseModel, SearchEngine, type SearchResult } from '../lib/mind/engine.ts';
 
-type Question = { q: string; expect: string[]; field?: 'source' };
+type Question = { q: string; facts: string[] };
 type QuestionSet = {
   answerable: Question[];
   offTopic: string[];
@@ -30,11 +30,7 @@ const names = readdirSync(new URL('eval/', root)).filter((name) => name.endsWith
 const sets = names.map((name) => ({ name, data: read<QuestionSet>(`eval/${name}`) }));
 
 const supports = (question: Question, fact: (typeof facts)[number]) =>
-  question.expect.some((phrase) =>
-    (question.field === 'source' ? fact.source : fact.text)
-      .toLowerCase()
-      .includes(phrase.toLowerCase()),
-  );
+  question.facts.includes(fact.id);
 
 /* A question whose evidence was edited off the site is no longer a fair question */
 const isFair = (question: Question) => facts.some((fact) => supports(question, fact));
