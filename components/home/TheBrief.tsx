@@ -3,68 +3,49 @@
 import { motion, useInView } from 'framer-motion';
 import { useRef } from 'react';
 import { Briefcase, GraduationCap, Signal, Cpu, MapPin, FileCheck } from 'lucide-react';
+import { portfolioProjects } from '@/lib/portfolioProjects';
+import { skillGroups, type SkillGroup } from '@/lib/skills';
 
 const experience = [
   {
-    title: 'Python Developer',
-    company: 'Capgemini',
-    period: 'Jul 2024 – May 2026',
+    title: 'GenAI Developer',
+    company: 'H-E-B',
+    period: 'Jan 2023 – Nov 2026',
     current: true,
-    focus: 'Python backend services, API integrations, LLM workflows, 20% processing speed improvement',
-    stack: ['Python', 'REST APIs', 'LLM APIs'],
+    focus: 'Python and FastAPI assistant for curbside and delivery support; top-three retrieval accuracy up from 78% to 89%',
+    stack: ['Python', 'FastAPI', 'RAG'],
   },
   {
     title: 'Software Engineer',
-    company: 'New Relic',
-    period: 'Jun 2020 – Dec 2022',
+    company: 'Microsoft',
+    period: 'Dec 2020 – Dec 2022',
     current: false,
-    focus: 'Java/Spring Boot backend services for high-volume observability microservices',
-    stack: ['Java', 'Spring Boot', 'Hibernate/JPA'],
+    focus: 'REST endpoints for a distributed backend service; p95 latency on a key endpoint cut from 480 ms to 350 ms',
+    stack: ['Python', 'REST APIs', 'CI'],
   },
 ];
 
 const education = [
   {
-    degree: 'Master’s degree, Information Technology',
+    degree: 'M.S., Information Technology',
     school: 'Webster University',
     detail: 'San Antonio, TX · Grade: 3.6/4.0',
     year: 'Jan 2023 – May 2024',
   },
   {
-    degree: 'Bachelor’s degree, Computer Science Engineering',
+    degree: 'B.Tech, Computer Science Engineering',
     school: 'GITAM Deemed University',
     detail: 'Hyderabad, India',
     year: 'Jun 2016 – Jun 2020',
   },
 ];
 
-const skillGroups = [
-  {
-    label: 'Languages',
-    color: '#00c896',
-    skills: ['Python', 'Java', 'JavaScript', 'TypeScript', 'SQL'],
-  },
-  {
-    label: 'Backend & Data',
-    color: '#a78bfa',
-    skills: ['REST APIs', 'Microservices', 'FastAPI', 'Flask', 'Spring Boot', 'Node.js', 'Express', 'PostgreSQL', 'Prisma ORM', 'Hibernate/JPA', 'WebSockets'],
-  },
-  {
-    label: 'AI / LLM Engineering',
-    color: '#fbbf24',
-    skills: ['OpenAI API', 'Claude', 'Gemini', 'LangChain', 'LangGraph', 'RAG', 'Prompt Engineering', 'AI Agents', 'Agentic Orchestration', 'Embeddings', 'Vector Search', 'ChromaDB', 'Ollama', 'PyTorch', 'Function/Tool Calling', 'Structured Outputs', 'Output Guardrails', 'Evaluation & Feedback Loops', 'LLM Fine-Tuning'],
-  },
-  {
-    label: 'Developer Tools',
-    color: '#60a5fa',
-    skills: ['Cursor', 'Google Antigravity', 'Claude Code', 'Codex', 'Git', 'Docker', 'Linux', 'AWS', 'Streamlit', 'Agile/Scrum', 'CI/CD', 'Monitoring/Observability'],
-  },
-  {
-    label: 'Certifications',
-    color: '#00c896',
-    skills: ['AWS Certified Cloud Practitioner', 'Oracle Certified Professional: Java SE 17 Developer'],
-  },
-];
+const skillColors: Record<SkillGroup['color'], string> = {
+  teal: '#00c896',
+  purple: '#a78bfa',
+  amber: '#fbbf24',
+  blue: '#60a5fa',
+};
 
 const stagger = {
   hidden: {},
@@ -219,13 +200,13 @@ export default function TheBrief() {
               <div className="flex items-center gap-2">
                 <MapPin size={13} style={{ color: 'var(--accent)' }} />
                 <p className="text-xs font-medium" style={{ color: 'var(--text-sec)' }}>
-                  San Antonio, TX &middot; Remote-friendly
+                  San Antonio, TX &middot; Open to relocate anywhere
                 </p>
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <FileCheck size={13} style={{ color: 'var(--accent)' }} />
                 <p className="text-xs font-medium" style={{ color: 'var(--text-sec)' }}>
-                  Immediately available &middot; AI and backend roles
+                  Immediately available &middot; GenAI and backend roles
                 </p>
               </div>
             </div>
@@ -258,7 +239,7 @@ export default function TheBrief() {
                 <div key={group.label}>
                   <p
                     className="mb-2.5 text-[11px] font-semibold uppercase tracking-[0.18em]"
-                    style={{ color: group.color }}
+                    style={{ color: skillColors[group.color] }}
                   >
                     {group.label}
                   </p>
@@ -292,7 +273,7 @@ export default function TheBrief() {
                 Role Focus
               </p>
               <p className="mt-1.5 text-xs leading-5" style={{ color: 'var(--text-sec)' }}>
-                Python APIs &middot; LLM workflows &middot; automation &middot; backend reliability
+                LLM applications &middot; RAG and agents &middot; evaluation &middot; Python backends
               </p>
             </div>
           </motion.div>
@@ -361,15 +342,15 @@ export default function TheBrief() {
               <div className="mt-3 grid grid-cols-2 gap-3">
                 <div>
                   <p className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
-                    4+
+                    6+
                   </p>
                   <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Years experience</p>
                 </div>
                 <div>
                   <p className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
-                    7
+                    {portfolioProjects.length}
                   </p>
-                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Featured projects</p>
+                  <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Projects</p>
                 </div>
                 <div>
                   <p className="text-2xl font-bold tracking-tight" style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}>
@@ -400,7 +381,7 @@ export default function TheBrief() {
               }}
             >
               Download Resume
-              <span style={{ color: 'var(--accent)' }}>&nearr;</span>
+              <span style={{ color: 'var(--accent)' }}>↗</span>
             </a>
           </motion.div>
         </motion.div>

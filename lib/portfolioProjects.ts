@@ -9,26 +9,87 @@ export type PortfolioProject = {
   slug: string;
   type: 'project' | 'collection';
   name: string;
-  year: string;
+  year?: string;
   category: string;
-  status: 'live' | 'active' | 'complete';
+  status?: 'live' | 'active' | 'complete';
+  featured?: boolean;
   role: string;
   description: string;
   impact: string;
   features: string[];
   stack: string[];
-  github: string;
+  github?: string;
   proofPoints?: string[];
   subprojects?: PortfolioSubproject[];
 };
 
 export const portfolioProjects: PortfolioProject[] = [
   {
+    slug: 'customer-support-copilot',
+    type: 'project',
+    name: 'Customer Support Copilot for SaaS Teams',
+    category: 'Support RAG Copilot',
+    featured: true,
+    role: 'Retrieval, permissions, and evaluation',
+    description:
+      'A support copilot that answers account-specific questions using help articles, release notes, and customer entitlements, and links each answer to its sources.',
+    impact:
+      'Enforces tenant-level permissions before retrieval and routes conflicting evidence to a support agent.',
+    features: [
+      'Answered account-specific questions from help articles, release notes, and customer entitlements',
+      'Combined keyword and vector search with reranking and linked each answer to its sources',
+      'Enforced tenant-level permissions before retrieval and routed conflicting evidence to a support agent',
+      'Evaluated retrieval recall, citation accuracy, and response latency on a reference set of tickets',
+    ],
+    stack: ['RAG', 'Keyword Search', 'Vector Search', 'Reranking', 'LLM Evaluation'],
+    proofPoints: ['Hybrid search + reranking', 'Tenant-level permissions', 'Source-linked answers'],
+  },
+  {
+    slug: 'incident-triage-assistant',
+    type: 'project',
+    name: 'Incident Triage Assistant for On-Call Engineers',
+    category: 'Incident Response Agent',
+    featured: true,
+    role: 'Tool calling and incident evaluation',
+    description:
+      'A read-only incident assistant that uses tool calling to correlate deployment events with error spikes, logs, and service metrics.',
+    impact:
+      'Generates a timeline with links to the evidence behind each likely cause, so on-call engineers can check the reasoning.',
+    features: [
+      'Correlated deployment events with error spikes, logs, and service metrics through read-only tool calling',
+      'Generated a timeline with links to the evidence behind each likely cause',
+      'Replayed historical incidents and compared ranked hypotheses with postmortem findings',
+      'Tested whether it flagged missing telemetry and competing explanations',
+    ],
+    stack: ['Tool Calling', 'Logs', 'Service Metrics', 'Incident Replay', 'LLM Evaluation'],
+    proofPoints: ['Read-only tool calling', 'Evidence-linked timeline', 'Historical incident replay'],
+  },
+  {
+    slug: 'product-analytics-assistant',
+    type: 'project',
+    name: 'Product Analytics Assistant for Product Managers',
+    category: 'Text-to-SQL Assistant',
+    featured: true,
+    role: 'Text-to-SQL grounding and validation',
+    description:
+      'A text-to-SQL assistant for activation and retention analysis, grounded in a PostgreSQL schema and approved metric definitions.',
+    impact:
+      'Displays the cohort, date range, and SQL behind each answer, so product managers can see how every number was produced.',
+    features: [
+      'Grounded queries in a PostgreSQL schema and approved metric definitions',
+      'Displayed the cohort, date range, and SQL behind each answer',
+      'Validated generated SQL before execution and restricted access to read-only analytics views',
+      'Compared results with analyst-written queries to catch incorrect joins and cohort filters',
+    ],
+    stack: ['Text-to-SQL', 'PostgreSQL', 'SQL Validation', 'Read-Only Views', 'LLM Evaluation'],
+    proofPoints: ['Validated SQL', 'Approved metric definitions', 'Read-only analytics views'],
+  },
+  {
     slug: 'indian-sme-engine',
     type: 'project',
     name: 'Indian SME Engine',
     year: '2025',
-    category: 'Flagship AI Product',
+    category: 'AI CRM Product',
     status: 'active',
     role: 'Backend engineering + LLM workflow design',
     description:

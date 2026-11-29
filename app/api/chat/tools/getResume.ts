@@ -10,12 +10,12 @@ export const getResume = tool({
       fileName: 'Adi_Vamsi_Sai_Resume_GenAI_Engineer.pdf',
       url: '/Adi_Vamsi_Sai_Resume_GenAI_Engineer.pdf',
       summary:
-        'A concise snapshot of my GenAI engineering, agentic systems, RAG, backend, and full-stack work, plus AWS and Java certifications.',
+        'A two-page snapshot of my generative AI, retrieval, and backend engineering work, plus projects, education, and certifications.',
       highlights: [
-        'Python Developer experience at Capgemini focused on LLM applications, reusable integration patterns, guardrails, and backend reliability',
-        'Software Engineer experience at New Relic building Java/Spring Boot backend services for observability workflows',
-        'Independent AI projects across RAG, multi-agent orchestration, LLM observability, and LLM-powered CRM systems',
-        'AWS Certified Cloud Practitioner and Oracle Certified Professional, Java SE 17 Developer',
+        'GenAI Developer at H-E-B: Python and FastAPI assistant for curbside pickup and delivery support',
+        'Software Engineer at Microsoft: REST endpoints, latency, tracing, and test automation for a distributed backend service',
+        'Projects: Customer Support Copilot, Incident Triage Assistant, and Product Analytics Assistant',
+        'Oracle Certified Professional, Java SE 17 Developer and AWS Certified Cloud Practitioner',
       ],
     };
   },
