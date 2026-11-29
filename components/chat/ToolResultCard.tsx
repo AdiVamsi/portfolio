@@ -36,7 +36,7 @@ type ProjectsData = {
   projects?: PortfolioProject[];
 };
 
-type ProjectDetailTab = 'overview' | 'proof' | 'stack' | 'apps';
+type ProjectDetailTab = 'overview' | 'proof' | 'stack';
 
 type SkillGroup = {
   label: string;
@@ -276,67 +276,6 @@ function DetailTabButton({
   );
 }
 
-function CollectionAppsBrowser({ project }: { project: PortfolioProject }) {
-  const subprojects = project.subprojects ?? [];
-  const [selectedAppName, setSelectedAppName] = useState(subprojects[0]?.name ?? '');
-  const selectedApp = subprojects.find((item) => item.name === selectedAppName) ?? subprojects[0];
-
-  if (!selectedApp) return null;
-
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {subprojects.map((subproject) => (
-          <button
-            key={subproject.name}
-            type="button"
-            onClick={() => setSelectedAppName(subproject.name)}
-            className="rounded-full px-3 py-1.5 text-xs font-medium transition-all"
-            style={{
-              color: selectedApp.name === subproject.name ? 'var(--accent)' : 'var(--text-muted)',
-              background: selectedApp.name === subproject.name ? 'var(--accent-dim)' : 'var(--surface)',
-              border:
-                selectedApp.name === subproject.name
-                  ? '1px solid var(--accent-border)'
-                  : '1px solid var(--border)',
-            }}
-          >
-            {subproject.name}
-          </button>
-        ))}
-      </div>
-
-      <div
-        className="rounded-[1.4rem] border p-4 sm:p-5"
-        style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.82)' }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-              {selectedApp.name}
-            </p>
-            <p className="mt-1 text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--accent)' }}>
-              {selectedApp.pattern}
-            </p>
-          </div>
-
-          <Badge tone="accent">Inside the collection</Badge>
-        </div>
-
-        <p className="mt-4 text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
-          {selectedApp.summary}
-        </p>
-
-        <div className="mt-4 flex flex-wrap gap-2">
-          {selectedApp.stack.map((item) => (
-            <Badge key={`${selectedApp.name}-${item}`}>{item}</Badge>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function PresentationCard({ data }: { data: PresentationData }) {
   return (
     <SurfaceCard className="mb-3">
@@ -435,9 +374,8 @@ function ProjectsCard({ data }: { data: ProjectsData }) {
 
   const tabs: Array<{ id: ProjectDetailTab; label: string }> = [
     { id: 'overview', label: 'Overview' },
-    { id: 'proof', label: selectedProject.type === 'collection' ? 'Strengths' : 'Highlights' },
+    { id: 'proof', label: 'Highlights' },
     { id: 'stack', label: 'Stack' },
-    ...(selectedProject.subprojects?.length ? [{ id: 'apps' as const, label: 'Apps' }] : []),
   ];
 
   return (
@@ -563,7 +501,7 @@ function ProjectsCard({ data }: { data: ProjectsData }) {
           {activeTab === 'proof' ? (
             <div>
               <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                {selectedProject.type === 'collection' ? 'Collection strengths' : 'Highlights'}
+                Highlights
               </p>
               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                 {selectedProject.features.map((feature) => (
@@ -593,8 +531,6 @@ function ProjectsCard({ data }: { data: ProjectsData }) {
               </div>
             </div>
           ) : null}
-
-          {activeTab === 'apps' ? <CollectionAppsBrowser project={selectedProject} /> : null}
         </div>
       </div>
     </SurfaceCard>

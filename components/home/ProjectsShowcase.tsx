@@ -1,596 +1,306 @@
-
 'use client';
 
-import { AnimatePresence, motion } from 'framer-motion';
-import {
-  ArrowUpRight,
-  Blocks,
-  BriefcaseBusiness,
-  ChevronRight,
-  Sparkles,
-} from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import {
-  portfolioProjects,
-  type PortfolioProject,
-  type PortfolioSubproject,
-} from '@/lib/portfolioProjects';
+import { motion } from 'framer-motion';
+import { ArrowUpRight, BriefcaseBusiness, ChevronDown } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { portfolioProjects, type PortfolioProject } from '@/lib/portfolioProjects';
 
-type DetailTab = 'overview' | 'proof' | 'stack' | 'apps';
+const highlightedProjects = portfolioProjects.filter((project) => project.featured);
+const otherProjects = portfolioProjects.filter((project) => !project.featured);
 
-const projectGroups = [
-  { label: 'Highlighted', projects: portfolioProjects.filter((project) => project.featured) },
-  { label: 'More projects', projects: portfolioProjects.filter((project) => !project.featured) },
-];
+const articleId = (project: PortfolioProject) => `project-${project.slug}`;
 
-const orderedProjects = projectGroups.flatMap((group) => group.projects);
-const preferredProject = orderedProjects[0];
+/* "Customer Support Copilot for SaaS Teams" -> title + audience */
+function splitName(name: string) {
+  const [title, ...rest] = name.split(' for ');
+  return { title, audience: rest.length ? `for ${rest.join(' for ')}` : '' };
+}
 
-const statusLabel: Record<NonNullable<PortfolioProject['status']>, string> = {
-  live: 'Live',
-  active: 'Active',
-  complete: 'Complete',
-};
-
-function SurfaceBadge({
-  children,
-  tone = 'neutral',
-}: {
-  children: ReactNode;
-  tone?: 'neutral' | 'accent';
-}) {
+function Label({ children }: { children: ReactNode }) {
   return (
-    <span
-      className="inline-flex items-center rounded-full px-3 py-1 text-[11px] font-medium uppercase tracking-[0.14em]"
-      style={
-        tone === 'accent'
-          ? {
-              color: 'var(--accent)',
-              background: 'var(--accent-dim)',
-              border: '1px solid var(--accent-border)',
-            }
-          : {
-              color: 'var(--text-muted)',
-              background: 'rgba(255,255,255,0.74)',
-              border: '1px solid var(--border)',
-            }
-      }
-    >
+    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-[var(--text-muted)]">
       {children}
-    </span>
+    </p>
   );
 }
 
-function TabButton({
-  active,
-  label,
-  onClick,
-}: {
-  active: boolean;
-  label: string;
-  onClick: () => void;
-}) {
+function Chip({ children }: { children: ReactNode }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-full px-3 py-1.5 text-xs font-medium transition-all"
-      style={{
-        color: active ? 'var(--accent)' : 'var(--text-muted)',
-        background: active ? 'var(--accent-dim)' : 'rgba(255,255,255,0.68)',
-        border: active ? '1px solid var(--accent-border)' : '1px solid var(--border)',
-      }}
-    >
-      {label}
-    </button>
+    <li className="rounded-full border border-[var(--border)] bg-white/75 px-3 py-1 text-xs font-medium text-[var(--text-sec)]">
+      {children}
+    </li>
   );
 }
 
-function GitHubLink({ href }: { href: string }) {
+/* Which highlighted project is crossing the reading line of the viewport */
+function useActiveProject() {
+  const [activeSlug, setActiveSlug] = useState(highlightedProjects[0].slug);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.find((item) => item.isIntersecting);
+        if (entry) setActiveSlug((entry.target as HTMLElement).dataset.slug ?? '');
+      },
+      { rootMargin: '-40% 0px -59% 0px' },
+    );
+
+    highlightedProjects.forEach((project) => {
+      const element = document.getElementById(articleId(project));
+      if (element) observer.observe(element);
+    });
+
+    return () => observer.disconnect();
+  }, []);
+
+  return activeSlug;
+}
+
+function ProjectIndex({ activeSlug }: { activeSlug: string }) {
+  const activeIndex = highlightedProjects.findIndex((project) => project.slug === activeSlug);
+
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition-all hover:opacity-85"
-      style={{
-        borderColor: 'var(--border-accent)',
-        color: 'var(--text)',
-        background: 'rgba(255,255,255,0.84)',
-      }}
-    >
-      View repository
-      <ArrowUpRight size={15} style={{ color: 'var(--accent)' }} />
-    </a>
+    <nav aria-label="Highlighted projects" className="sticky top-28 hidden self-start lg:block">
+      <Label>Highlighted work</Label>
+
+      <div className="relative mt-5">
+        <span className="absolute inset-y-0 left-0 w-0.5 rounded-full bg-[var(--border)]" />
+        <motion.span
+          className="absolute inset-y-0 left-0 w-0.5 origin-top rounded-full bg-[var(--accent)]"
+          initial={false}
+          animate={{ scaleY: (activeIndex + 1) / highlightedProjects.length }}
+          transition={{ duration: 0.45, ease: 'easeOut' }}
+        />
+
+        <ol>
+          {highlightedProjects.map((project, index) => {
+            const isActive = project.slug === activeSlug;
+            return (
+              <li key={project.slug}>
+                <a
+                  href={`#${articleId(project)}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  className="group flex gap-3 rounded-r-2xl py-4 pl-5 pr-2 outline-offset-2"
+                >
+                  <span
+                    className={`pt-0.5 font-mono text-xs transition-colors ${
+                      isActive ? 'text-[var(--accent)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {String(index + 1).padStart(2, '0')}
+                  </span>
+                  <span>
+                    <span
+                      className={`block text-[15px] font-semibold leading-snug transition-colors group-hover:text-[var(--text)] ${
+                        isActive ? 'text-[var(--text)]' : 'text-[var(--text-muted)]'
+                      }`}
+                    >
+                      {splitName(project.name).title}
+                    </span>
+                    <span className="mt-1 block text-xs leading-5 text-[var(--text-muted)]">
+                      {project.category}
+                    </span>
+                  </span>
+                </a>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      <a
+        href="#more-projects"
+        className="mt-5 inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white/80 px-4 py-2 text-xs font-medium text-[var(--text-sec)] transition-colors hover:border-[var(--accent-border)] hover:text-[var(--text)]"
+      >
+        {otherProjects.length} more projects
+        <ChevronDown size={14} className="text-[var(--accent)]" />
+      </a>
+    </nav>
   );
 }
 
-function SelectorCard({
-  index,
-  project,
-  active,
-  onSelect,
-}: {
-  index: number;
-  project: PortfolioProject;
-  active: boolean;
-  onSelect: () => void;
-}) {
+function FlowStrip({ steps }: { steps: string[] }) {
   return (
-    <motion.button
-      type="button"
-      onClick={onSelect}
-      onMouseEnter={onSelect}
-      whileHover={{ y: -3 }}
-      className="group rounded-[1.7rem] border p-4 text-left transition-all"
-      style={{
-        borderColor: active ? 'var(--accent-border)' : 'var(--border)',
-        background: active
-          ? 'linear-gradient(180deg, rgba(0,200,150,0.11), rgba(255,255,255,0.92))'
-          : 'linear-gradient(180deg, rgba(255,255,255,0.74), rgba(252,252,252,0.82))',
-        boxShadow: active ? '0 18px 36px rgba(0,200,150,0.08)' : 'none',
-      }}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-[11px] font-medium uppercase tracking-[0.24em]" style={{ color: active ? 'var(--accent)' : 'var(--text-faint)' }}>
-            {String(index + 1).padStart(2, '0')}
-          </p>
-          <p className="mt-2 text-lg font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-            {project.name}
-          </p>
-          <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
-            {[project.category, project.year].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-
-        <div
-          className="inline-flex h-10 w-10 items-center justify-center rounded-full border transition-all"
-          style={{
-            borderColor: active ? 'var(--accent-border)' : 'var(--border)',
-            color: active ? 'var(--accent)' : 'var(--text-muted)',
-            background: 'rgba(255,255,255,0.78)',
-          }}
+    <ol className="mt-4 grid gap-0 sm:grid-cols-5">
+      {steps.map((step, index) => (
+        <motion.li
+          key={step}
+          initial={{ opacity: 0, y: 8 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: '-60px' }}
+          transition={{ delay: index * 0.1, duration: 0.35, ease: 'easeOut' }}
+          className="relative flex items-start gap-3 pb-5 last:pb-0 sm:block sm:pb-0 sm:pr-3"
         >
-          <ChevronRight size={16} />
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        {project.proofPoints?.slice(0, 2).map((point) => (
-          <SurfaceBadge key={`${project.slug}-${point}`}>{point}</SurfaceBadge>
-        ))}
-      </div>
-    </motion.button>
+          {index < steps.length - 1 ? (
+            <span
+              aria-hidden="true"
+              className="absolute bottom-0 left-[13px] top-7 w-px bg-[var(--accent-border)] sm:bottom-auto sm:left-7 sm:right-0 sm:top-[13px] sm:h-px sm:w-auto"
+            />
+          ) : null}
+          <span className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--accent-border)] bg-[linear-gradient(var(--accent-dim),var(--accent-dim)),linear-gradient(#fff,#fff)] font-mono text-[11px] font-semibold text-[var(--text)]">
+            {index + 1}
+          </span>
+          <span className="block pt-1 text-[13px] font-medium leading-5 text-[var(--text-sec)] sm:mt-2.5 sm:pt-0">
+            {step}
+          </span>
+        </motion.li>
+      ))}
+    </ol>
   );
 }
 
-function AppChip({
-  subproject,
-  active,
-  onSelect,
-}: {
-  subproject: PortfolioSubproject;
-  active: boolean;
-  onSelect: () => void;
-}) {
+function HighlightedProject({ project, index }: { project: PortfolioProject; index: number }) {
+  const { title, audience } = splitName(project.name);
+  const headingId = `${articleId(project)}-title`;
+
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      onMouseEnter={onSelect}
-      className="rounded-[1.25rem] border px-4 py-3 text-left transition-all"
-      style={{
-        borderColor: active ? 'var(--accent-border)' : 'var(--border)',
-        background: active ? 'rgba(0,200,150,0.08)' : 'rgba(255,255,255,0.68)',
-      }}
+    <article
+      id={articleId(project)}
+      data-slug={project.slug}
+      aria-labelledby={headingId}
+      className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(250,250,250,0.96))] p-5 shadow-[var(--shadow-card)] sm:p-8"
     >
-      <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-        {subproject.name}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute right-5 top-2 select-none text-[5.5rem] font-bold leading-none tracking-tighter text-[var(--accent)] opacity-[0.09] sm:right-7 sm:text-[8rem]"
+      >
+        {String(index + 1).padStart(2, '0')}
+      </span>
+
+      <header className="relative pr-14 sm:pr-32">
+        <p className="inline-flex rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)] px-3 py-1 text-xs font-medium text-[var(--text-sec)]">
+          {project.category}
+        </p>
+        <h3
+          id={headingId}
+          className="mt-4 text-2xl font-semibold leading-tight tracking-tight text-[var(--text)] sm:text-[2.1rem]"
+        >
+          {title}
+          {audience ? <span className="block text-[var(--text-muted)]">{audience}</span> : null}
+        </h3>
+      </header>
+
+      <p className="relative mt-5 max-w-2xl text-[15px] leading-7 text-[var(--text-sec)] sm:text-base sm:leading-8">
+        {project.description}
       </p>
-      <p className="mt-1 text-[11px] font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--accent)' }}>
-        {subproject.pattern}
+
+      {project.flow ? (
+        <div className="mt-7 rounded-[1.4rem] border border-[var(--accent-border)] bg-[linear-gradient(180deg,rgba(0,200,150,0.05),rgba(255,255,255,0.7))] p-5">
+          <Label>How it works</Label>
+          <FlowStrip steps={project.flow} />
+        </div>
+      ) : null}
+
+      <div className="mt-7">
+        <Label>Highlights</Label>
+        <ul className="mt-4 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {project.features.map((feature) => (
+            <li key={feature} className="border-l-2 border-[var(--accent-border)] pl-4 text-sm leading-6 text-[var(--text-sec)]">
+              {feature}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      <footer className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-[var(--border)] pt-5">
+        <Label>Stack</Label>
+        <ul className="flex flex-wrap gap-2">
+          {project.stack.map((item) => (
+            <Chip key={item}>{item}</Chip>
+          ))}
+        </ul>
+      </footer>
+    </article>
+  );
+}
+
+function ProjectCard({ project }: { project: PortfolioProject }) {
+  return (
+    <article className="flex flex-col rounded-[1.7rem] border border-[var(--border)] bg-white/80 p-5 transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-6">
+      <p className="text-xs font-medium text-[var(--text-muted)]">
+        {[project.category, project.year].filter(Boolean).join(' · ')}
       </p>
-    </button>
+      <h3 className="mt-2 text-xl font-semibold tracking-tight text-[var(--text)]">{project.name}</h3>
+      <p className="mt-3 text-sm leading-6 text-[var(--text-sec)]">{project.description}</p>
+
+      <ul className="mb-5 mt-5 flex flex-wrap gap-2">
+        {project.stack.slice(0, 5).map((item) => (
+          <Chip key={item}>{item}</Chip>
+        ))}
+      </ul>
+
+      <details className="group mt-auto border-t border-[var(--border)] pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg py-1 text-sm font-medium text-[var(--text)] [&::-webkit-details-marker]:hidden">
+          Highlights
+          <ChevronDown
+            size={16}
+            className="text-[var(--accent)] transition-transform duration-200 group-open:rotate-180"
+          />
+        </summary>
+        <ul className="mt-3 space-y-3">
+          {project.features.map((feature) => (
+            <li key={feature} className="border-l-2 border-[var(--accent-border)] pl-3 text-[13px] leading-5 text-[var(--text-sec)]">
+              {feature}
+            </li>
+          ))}
+        </ul>
+      </details>
+
+      {project.github ? (
+        <a
+          href={project.github}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-5 inline-flex items-center gap-2 self-start rounded-full border border-[var(--border-accent)] bg-white/85 px-4 py-2 text-sm font-medium text-[var(--text)] transition-opacity hover:opacity-80"
+        >
+          View repository
+          <ArrowUpRight size={15} className="text-[var(--accent)]" />
+        </a>
+      ) : null}
+    </article>
   );
 }
 
 export default function ProjectsShowcase() {
-  const [activeProjectSlug, setActiveProjectSlug] = useState(preferredProject.slug);
-  const [activeTab, setActiveTab] = useState<DetailTab>('overview');
-  const [activeAppName, setActiveAppName] = useState(preferredProject.subprojects?.[0]?.name ?? '');
-
-  const activeProject =
-    orderedProjects.find((project) => project.slug === activeProjectSlug) ?? preferredProject;
-
-  const activeSubproject =
-    activeProject.subprojects?.find((subproject) => subproject.name === activeAppName) ??
-    activeProject.subprojects?.[0];
-
-  const tabs: Array<{ id: DetailTab; label: string }> = [
-    { id: 'overview', label: 'Overview' },
-    { id: 'proof', label: activeProject.type === 'collection' ? 'Strengths' : 'Highlights' },
-    { id: 'stack', label: 'Stack' },
-    ...(activeProject.subprojects?.length ? [{ id: 'apps' as const, label: 'App showcase' }] : []),
-  ];
-
-  const handleProjectChange = (project: PortfolioProject) => {
-    if (project.slug === activeProject.slug) return;
-    setActiveProjectSlug(project.slug);
-    setActiveTab('overview');
-    setActiveAppName(project.subprojects?.[0]?.name ?? '');
-  };
+  const activeSlug = useActiveProject();
 
   return (
     <section
       id="projects"
-      className="relative overflow-clip border-t px-4 py-20 sm:py-24"
-      style={{
-        borderColor: 'var(--border)',
-        background: `
-          radial-gradient(circle at 12% 16%, rgba(0,200,150,0.1), transparent 20%),
-          radial-gradient(circle at 86% 10%, rgba(0,200,150,0.08), transparent 18%),
-          linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.68) 14%, rgba(250,250,250,0.9) 42%, rgba(255,255,255,0.98) 100%)
-        `,
-      }}
+      className="relative overflow-clip border-t border-[var(--border)] bg-[radial-gradient(circle_at_12%_16%,rgba(0,200,150,0.1),transparent_20%),radial-gradient(circle_at_86%_10%,rgba(0,200,150,0.08),transparent_18%),linear-gradient(180deg,rgba(255,255,255,0.06)_0%,rgba(255,255,255,0.68)_14%,rgba(250,250,250,0.9)_42%,rgba(255,255,255,0.98)_100%)] px-4 py-20 sm:py-24"
     >
       <div className="mx-auto max-w-6xl">
         <div className="mx-auto max-w-3xl text-center">
-          <div
-            className="inline-flex items-center gap-2 rounded-full border px-4 py-1.5 text-xs font-medium uppercase tracking-[0.2em]"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-faint)', background: 'rgba(255,255,255,0.72)' }}
-          >
-            <BriefcaseBusiness size={14} style={{ color: 'var(--accent)' }} />
+          <div className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white/75 px-4 py-1.5 text-xs font-medium uppercase tracking-[0.2em] text-[var(--text-muted)]">
+            <BriefcaseBusiness size={14} className="text-[var(--accent)]" />
             Featured projects
           </div>
-
-          <h2
-            className="mt-6 text-4xl font-semibold tracking-tight sm:text-5xl"
-            style={{ color: 'var(--text)', fontFamily: 'var(--font-display)' }}
-          >
+          <h2 className="mt-6 text-4xl font-semibold tracking-tight text-[var(--text)] sm:text-5xl">
             Featured AI and backend systems.
           </h2>
-
-          <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 sm:text-[15px]" style={{ color: 'var(--text-muted)' }}>
-            A focused set of projects showing Python and backend thinking, LLM workflow design, practical automation,
-            and production-minded AI application patterns.
+          <p className="mx-auto mt-5 max-w-2xl text-balance text-sm leading-7 text-[var(--text-muted)] sm:text-[15px]">
+            AI assistants that show their evidence, respect access limits, and get checked against
+            reference cases.
           </p>
         </div>
 
-        <div
-          className="mt-12 rounded-[2.6rem] border p-4 sm:p-6"
-          style={{
-            borderColor: 'rgba(255,255,255,0.44)',
-            background: 'linear-gradient(180deg, rgba(255,255,255,0.58), rgba(255,255,255,0.82))',
-            boxShadow: '0 22px 70px rgba(0,0,0,0.12), inset 0 1px 0 rgba(255,255,255,0.45)',
-            backdropFilter: 'blur(18px)',
-          }}
-        >
-          <div className="grid gap-5 xl:grid-cols-[0.4fr_0.6fr]">
-            <div className="space-y-4">
-              <div
-                className="rounded-[1.9rem] border p-5"
-                style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.62)' }}
-              >
-                <p className="text-xs font-medium uppercase tracking-[0.18em]" style={{ color: 'var(--text-faint)' }}>
-                  Browse mode
-                </p>
-                <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
-                  Hover or tap a card to inspect the system, stack, and implementation highlights.
-                </p>
-              </div>
+        <div className="mt-14 grid gap-10 lg:grid-cols-[14.5rem_minmax(0,1fr)]">
+          <ProjectIndex activeSlug={activeSlug} />
+          <div className="space-y-8">
+            {highlightedProjects.map((project, index) => (
+              <HighlightedProject key={project.slug} project={project} index={index} />
+            ))}
+          </div>
+        </div>
 
-              {projectGroups.map((group) => (
-                <div key={group.label} className="grid gap-3">
-                  <p
-                    className="px-1 pt-2 text-xs font-medium uppercase tracking-[0.18em]"
-                    style={{ color: 'var(--text-faint)' }}
-                  >
-                    {group.label}
-                  </p>
-                  {group.projects.map((project) => (
-                    <SelectorCard
-                      key={project.slug}
-                      index={orderedProjects.indexOf(project)}
-                      project={project}
-                      active={project.slug === activeProject.slug}
-                      onSelect={() => handleProjectChange(project)}
-                    />
-                  ))}
-                </div>
-              ))}
-            </div>
-
-            <AnimatePresence mode="wait">
-              <motion.article
-                key={activeProject.slug}
-                initial={{ opacity: 0, y: 20, scale: 0.985 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -14, scale: 0.985 }}
-                transition={{ duration: 0.24, ease: 'easeOut' }}
-                className="rounded-[2.1rem] border p-5 sm:p-6 xl:sticky xl:top-6 xl:self-start"
-                style={{
-                  borderColor: 'var(--border)',
-                  background: `
-                    radial-gradient(circle at 88% 12%, rgba(0,200,150,0.1), transparent 18%),
-                    linear-gradient(180deg, rgba(255,255,255,0.94), rgba(248,248,248,0.96))
-                  `,
-                  boxShadow: 'var(--shadow-card)',
-                }}
-              >
-                <div className="flex flex-wrap items-start justify-between gap-4">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <SurfaceBadge tone="accent">{activeProject.category}</SurfaceBadge>
-                      {activeProject.status ? (
-                        <SurfaceBadge>{statusLabel[activeProject.status]}</SurfaceBadge>
-                      ) : null}
-                      <span className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                        {activeProject.year}
-                      </span>
-                    </div>
-
-                    <h3 className="mt-4 text-3xl font-semibold tracking-tight sm:text-[2.3rem]" style={{ color: 'var(--text)' }}>
-                      {activeProject.name}
-                    </h3>
-                    <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
-                      {activeProject.role}
-                    </p>
-                  </div>
-
-                  {activeProject.github ? <GitHubLink href={activeProject.github} /> : null}
-                </div>
-
-                <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
-                  <div>
-                    <p className="text-sm leading-7 sm:text-[15px]" style={{ color: 'var(--text-sec)' }}>
-                      {activeProject.description}
-                    </p>
-                    <p className="mt-4 text-sm leading-7" style={{ color: 'var(--text)' }}>
-                      {activeProject.impact}
-                    </p>
-                  </div>
-
-                  <div
-                    className="rounded-[1.6rem] border p-4"
-                    style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.66)' }}
-                  >
-                    <p className="text-xs font-medium uppercase tracking-[0.18em]" style={{ color: 'var(--text-faint)' }}>
-                      At a glance
-                    </p>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {activeProject.proofPoints?.map((point) => (
-                        <SurfaceBadge key={`${activeProject.slug}-${point}`}>{point}</SurfaceBadge>
-                      ))}
-                      {activeProject.subprojects?.length ? (
-                        <SurfaceBadge tone="accent">{activeProject.subprojects.length} focused apps</SurfaceBadge>
-                      ) : null}
-                    </div>
-
-                    <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-[1.2rem] border px-3 py-3" style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.62)' }}>
-                        <p className="text-[11px] font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                          Best fit
-                        </p>
-                        <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-sec)' }}>
-                          {activeProject.type === 'collection' ? 'Breadth in applied AI patterns' : 'Depth in workflow and system execution'}
-                        </p>
-                      </div>
-                      <div className="rounded-[1.2rem] border px-3 py-3" style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.62)' }}>
-                        <p className="text-[11px] font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                          Focus
-                        </p>
-                        <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-sec)' }}>
-                          {activeProject.proofPoints?.[0] ?? activeProject.role}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="mt-6 flex flex-wrap gap-2">
-                  {tabs.map((tab) => (
-                    <TabButton
-                      key={tab.id}
-                      label={tab.label}
-                      active={activeTab === tab.id}
-                      onClick={() => setActiveTab(tab.id)}
-                    />
-                  ))}
-                </div>
-
-                <AnimatePresence mode="wait">
-                  <motion.div
-                    key={`${activeProject.slug}-${activeTab}-${activeSubproject?.name ?? 'none'}`}
-                    initial={{ opacity: 0, y: 14 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.22, ease: 'easeOut' }}
-                    className="mt-5 rounded-[1.8rem] border p-4 sm:p-5"
-                    style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.72)' }}
-                  >
-                    {activeTab === 'overview' ? (
-                      <div className="grid gap-4 lg:grid-cols-[1.02fr_0.98fr]">
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                            Project story
-                          </p>
-                          <p className="mt-3 text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
-                            {activeProject.impact}
-                          </p>
-                        </div>
-
-                        <div
-                          className="rounded-[1.4rem] border p-4"
-                          style={{ borderColor: 'var(--border)', background: 'linear-gradient(180deg, rgba(255,255,255,0.72), rgba(248,248,248,0.88))' }}
-                        >
-                          <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                            First things to notice
-                          </p>
-                          <div className="mt-3 space-y-3">
-                            {activeProject.features.slice(0, 3).map((feature) => (
-                              <div key={feature} className="flex items-start gap-3">
-                                <div
-                                  className="mt-1 h-2.5 w-2.5 rounded-full"
-                                  style={{ background: 'var(--accent)', boxShadow: '0 0 0 4px rgba(0,200,150,0.08)' }}
-                                />
-                                <p className="text-sm leading-6" style={{ color: 'var(--text-sec)' }}>
-                                  {feature}
-                                </p>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {activeTab === 'proof' ? (
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                          {activeProject.type === 'collection' ? 'Collection strengths' : 'Highlights'}
-                        </p>
-                        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                          {activeProject.features.map((feature, index) => (
-                            <motion.div
-                              key={feature}
-                              initial={{ opacity: 0, y: 10 }}
-                              animate={{ opacity: 1, y: 0 }}
-                              transition={{ delay: index * 0.03 }}
-                              className="rounded-[1.3rem] border p-4"
-                              style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.64)' }}
-                            >
-                              <p className="text-[11px] font-medium uppercase tracking-[0.18em]" style={{ color: 'var(--accent)' }}>
-                                {String(index + 1).padStart(2, '0')}
-                              </p>
-                              <p className="mt-3 text-sm leading-6" style={{ color: 'var(--text-sec)' }}>
-                                {feature}
-                              </p>
-                            </motion.div>
-                          ))}
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {activeTab === 'stack' ? (
-                      <div className="grid gap-4 lg:grid-cols-[0.92fr_1.08fr]">
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                            Stack
-                          </p>
-                          <div className="mt-4 flex flex-wrap gap-2">
-                            {activeProject.stack.map((item) => (
-                              <SurfaceBadge key={item}>{item}</SurfaceBadge>
-                            ))}
-                          </div>
-                        </div>
-
-                        <div
-                          className="rounded-[1.4rem] border p-4"
-                          style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.64)' }}
-                        >
-                          <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                            Why this stack
-                          </p>
-                          <p className="mt-3 text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
-                            I optimize for readable architecture and dependable execution. The stack choices here reflect whether the project is proving backend workflow depth, interactive UX, or breadth across applied AI patterns.
-                          </p>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {activeTab === 'apps' && activeProject.subprojects?.length ? (
-                      <div>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <div>
-                            <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                              App showcase
-                            </p>
-                            <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
-                              Hover through the individual apps to see how each one isolates a specific LLM pattern.
-                            </p>
-                          </div>
-
-                          <div
-                            className="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium"
-                            style={{ borderColor: 'var(--accent-border)', color: 'var(--accent)', background: 'var(--accent-dim)' }}
-                          >
-                            <Blocks size={14} />
-                            Shared architecture
-                          </div>
-                        </div>
-
-                        <div className="mt-5 grid gap-3 md:grid-cols-2">
-                          {activeProject.subprojects.map((subproject) => (
-                            <AppChip
-                              key={subproject.name}
-                              subproject={subproject}
-                              active={activeSubproject?.name === subproject.name}
-                              onSelect={() => setActiveAppName(subproject.name)}
-                            />
-                          ))}
-                        </div>
-
-                        {activeSubproject ? (
-                          <motion.div
-                            key={activeSubproject.name}
-                            initial={{ opacity: 0, y: 12 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            className="mt-5 rounded-[1.55rem] border p-4 sm:p-5"
-                            style={{
-                              borderColor: 'var(--border)',
-                              background: `
-                                radial-gradient(circle at 86% 12%, rgba(0,200,150,0.08), transparent 18%),
-                                linear-gradient(180deg, rgba(255,255,255,0.8), rgba(248,248,248,0.92))
-                              `,
-                            }}
-                          >
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-xl font-semibold tracking-tight" style={{ color: 'var(--text)' }}>
-                                  {activeSubproject.name}
-                                </p>
-                                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.16em]" style={{ color: 'var(--accent)' }}>
-                                  {activeSubproject.pattern}
-                                </p>
-                              </div>
-
-                              <div
-                                className="inline-flex h-11 w-11 items-center justify-center rounded-full border"
-                                style={{ borderColor: 'var(--accent-border)', background: 'var(--accent-dim)' }}
-                              >
-                                <Sparkles size={16} style={{ color: 'var(--accent)' }} />
-                              </div>
-                            </div>
-
-                            <div className="mt-5 grid gap-4 lg:grid-cols-[1.04fr_0.96fr]">
-                              <div>
-                                <p className="text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
-                                  {activeSubproject.summary}
-                                </p>
-                              </div>
-
-                              <div
-                                className="rounded-[1.3rem] border p-4"
-                                style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.62)' }}
-                              >
-                                <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                                  Stack
-                                </p>
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                  {activeSubproject.stack.map((item) => (
-                                    <SurfaceBadge key={`${activeSubproject.name}-${item}`}>{item}</SurfaceBadge>
-                                  ))}
-                                </div>
-                              </div>
-                            </div>
-                          </motion.div>
-                        ) : null}
-                      </div>
-                    ) : null}
-                  </motion.div>
-                </AnimatePresence>
-              </motion.article>
-            </AnimatePresence>
+        <div id="more-projects" className="mt-20">
+          <h2 className="text-2xl font-semibold tracking-tight text-[var(--text)] sm:text-3xl">
+            More projects
+          </h2>
+          <div className="mt-6 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+            {otherProjects.map((project) => (
+              <ProjectCard key={project.slug} project={project} />
+            ))}
           </div>
         </div>
       </div>
