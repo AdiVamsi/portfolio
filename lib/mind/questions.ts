@@ -28,7 +28,9 @@ const table: Record<string, string> = {
   'role-heb-5': `how do you learn from failures in production | what do you do with bad answers |
     how do you stop old bugs coming back | how do you test prompt changes | how do you work with support leads |
     how do you catch a bad answer before customers see it | what do you do when the ai gets it wrong`,
-  'role-heb-stack': 'what technologies did you use at h-e-b | tools used in your last job',
+  'role-heb-toolkit-0': 'what technologies did you use at h-e-b | which llm tools did you use in your last job',
+  'role-heb-toolkit-1': 'how did you keep the assistant safe at h-e-b | safety and evaluation tools',
+  'role-heb-toolkit-2': 'what backend and cloud tools did you use at h-e-b | infrastructure in your last job',
 
   'role-microsoft-summary': `what did you do at microsoft | have you worked at a large tech company |
     tell me about your previous job | have you worked on distributed systems | what was your first job |
@@ -46,7 +48,9 @@ const table: Record<string, string> = {
   'role-microsoft-4': `how do you handle timeouts | how do you deal with flaky services |
     what do you do about transient errors | how do you make a service more reliable |
     how do you prevent duplicate requests | how do you handle partial failures | retry strategy`,
-  'role-microsoft-stack': 'what technologies did you use at microsoft',
+  'role-microsoft-toolkit-0': 'what technologies did you use at microsoft',
+  'role-microsoft-toolkit-1': 'what reliability tools did you use at microsoft',
+  'role-microsoft-toolkit-2': 'which databases and cloud services did you use at microsoft | azure experience',
 
   'customer-support-copilot-about': `what is the customer support copilot | have you built a support chatbot |
     is there a project about help desk software | how would you help a support team |

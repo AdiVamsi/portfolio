@@ -57,9 +57,8 @@ const DEMO_KEY = 'mind-demo-seen';
 
 type Answer = { result: SearchResult; question: string; settled: boolean };
 
-type Peek = { fact: number; left: number; top: number; above: boolean };
-
-const PEEK_WIDTH = 264;
+/* A fact being read from the dial: where its card hangs and which way it points */
+type Peek = { fact: number; x: number; y: number; nx: number; ny: number };
 
 const factPosition = new Map(facts.map((fact, index) => [fact.id, index]));
 const totalWords = facts.reduce((sum, fact) => sum + displayWords(fact.text).length, 0);
@@ -96,18 +95,10 @@ const techName = (name: string) =>
 const list = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
-function pageBox(element: Element) {
-  const { left, top, width, height } = element.getBoundingClientRect();
-  return { left: left + window.scrollX, top: top + window.scrollY, width, height };
-}
-
-/* The space the content itself takes up, not the full-width block around it */
-function textBox(element: Element) {
-  const range = document.createRange();
-  range.selectNodeContents(element);
-  const { left, top, width, height } = range.getBoundingClientRect();
-  if (!width || !height) return pageBox(element);
-  return { left: left + window.scrollX, top: top + window.scrollY, width, height };
+/* How far an element is still travelling to its place */
+function travel(element: Element): number {
+  const { transform } = getComputedStyle(element);
+  return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
 }
 
 /* Scroll to the exact line an answer came from and mark it */
@@ -137,20 +128,22 @@ function statusLine(status: MindStatus, offline: boolean): string {
   if (offline && (status === 'ready' || status === 'keywords')) {
     return 'You’re offline, and it still works. Ask me something.';
   }
-  if (status === 'ready') return 'Every dot is a word from this site. Ask, and they come together.';
-  if (status === 'limited') return 'Every dot is a word from this site. Keyword search only for now.';
-  return 'Every dot is a word from this site. Waking up the search…';
+  if (status === 'ready') return 'Every line is a word from this site. Ask, and they come together.';
+  if (status === 'limited') return 'Every line is a word from this site. Keyword search only for now.';
+  return 'Every line is a word from this site. Waking up the search…';
 }
 
 export default function HeroMind() {
   const router = useRouter();
-  const { status, engine, field, still, wake, lastMs, reportMs } = useMind();
+  const { status, engine, dial, still, wake, lastMs, reportMs } = useMind();
   const offline = useOffline();
 
   const heroRef = useRef<HTMLElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
-  const glowRef = useRef<HTMLCanvasElement>(null);
-  const lineRef = useRef<HTMLCanvasElement>(null);
+  const largeRef = useRef<HTMLDivElement>(null);
+  const smallRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formTop = useRef<number | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef(0);
   const peekTimer = useRef(0);
@@ -161,6 +154,7 @@ export default function HeroMind() {
   const [demo, setDemo] = useState<string | null>(null);
   const [demoOver, setDemoOver] = useState(false);
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [focused, setFocused] = useState(false);
   const [pointing, setPointing] = useState(false);
   /* The cluster being read, and where its card goes inside the hero */
   const [peek, setPeek] = useState<Peek | null>(null);
@@ -229,7 +223,7 @@ export default function HeroMind() {
   /* ---------- one unprompted demonstration ---------- */
 
   useEffect(() => {
-    if (status !== 'ready' || still || !field) return;
+    if (status !== 'ready' || still || !dial) return;
     let seen = touched.current;
     try {
       seen = seen || sessionStorage.getItem(DEMO_KEY) === '1';
@@ -274,87 +268,141 @@ export default function HeroMind() {
       };
       type(1);
     };
-    wait(2200, () => play(0));
+    /* Let the dial be seen first, then fold it into the question box */
+    wait(3600, () => {
+      setDemo('');
+      wait(800, () => play(0));
+    });
 
     return () => {
       window.removeEventListener('scroll', stopOnScroll);
       window.clearTimeout(demoTimer.current);
     };
-  }, [status, still, field, ask, endDemo]);
+  }, [status, still, dial, ask, endDemo]);
 
-  /* ---------- the field ---------- */
+  /* ---------- the dial ---------- */
 
-  /* Tell the field what it has to flow around */
-  const measure = useCallback(() => {
-    const hero = heroRef.current;
-    const column = columnRef.current;
-    if (!field || !hero || !column) return;
-    field.setStage(
-      pageBox(hero),
-      pageBox(column),
-      [...hero.querySelectorAll('[data-obstacle]')].map(textBox),
-    );
-  }, [field]);
+  /* Asking hides the menu. Focus alone must not, or keyboard users could never reach it. */
+  const asking = demo !== null || value !== '' || answer !== null;
+  const active = focused || asking;
+
+  /* Tell the dial where its circle and the question box are, live */
+  useEffect(() => {
+    if (!dial) return;
+    let circle = { x: 0, y: 0, r: 0 };
+    dial.setStage(() => {
+      const form = formRef.current;
+      if (!form) return null;
+      const anchor = [largeRef.current, smallRef.current].find((item) => item?.offsetWidth);
+      if (anchor) {
+        const { left, top, width } = anchor.getBoundingClientRect();
+        circle = {
+          x: left + width / 2,
+          y: top + width / 2 + window.scrollY,
+          r: width / 2,
+        };
+      }
+      const { left, top, width, height } = form.getBoundingClientRect();
+      return {
+        circle: { ...circle, y: circle.y - window.scrollY },
+        frame: { left, top, width, height },
+      };
+    });
+  }, [dial]);
 
   useEffect(() => {
-    if (field && glowRef.current && lineRef.current) {
-      field.attachBackdrop(glowRef.current, lineRef.current);
-    }
-  }, [field]);
+    dial?.setAsking(active);
+    if (active) dial?.hover(-1);
+  }, [dial, active]);
 
+  /* A card belongs to where the dial was when it opened */
   useEffect(() => {
-    const hero = heroRef.current;
-    if (!hero) return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(hero);
-    /* Once the entrance animation has settled */
-    const settled = window.setTimeout(measure, 1500);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(settled);
+    if (!peek) return;
+    const close = () => {
+      dial?.hover(-1);
+      setPeek(null);
     };
-  }, [measure]);
+    window.addEventListener('scroll', close, { passive: true });
+    return () => window.removeEventListener('scroll', close);
+  }, [dial, peek]);
+
+  /* Glide between the resting and asking layouts instead of jumping */
+  useLayoutEffect(() => {
+    const column = columnRef.current;
+    const form = formRef.current;
+    if (!column || !form) return;
+    const moving = travel(column);
+    const top = form.getBoundingClientRect().top + window.scrollY - moving;
+    const before = formTop.current;
+    formTop.current = top;
+    if (before === null || still) return;
+    const shift = before + moving - top;
+    if (Math.abs(shift) < 1) return;
+    column.animate([{ transform: `translateY(${shift}px)` }, { transform: 'none' }], {
+      duration: 620,
+      easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+    });
+  }, [active, still]);
 
   useEffect(() => {
-    if (!field) return;
+    const remember = () => {
+      if (formRef.current && columnRef.current) {
+        formTop.current =
+          formRef.current.getBoundingClientRect().top + window.scrollY - travel(columnRef.current);
+      }
+    };
+    window.addEventListener('resize', remember);
+    return () => window.removeEventListener('resize', remember);
+  }, []);
+
+  useEffect(() => {
+    if (!dial) return;
     const result = answer?.result;
-    field.setRelevance(result?.kind === 'found' ? result.scores : null);
-    field.setRefused(result?.kind === 'none' || result?.kind === 'private');
-  }, [field, answer]);
+    dial.setRelevance(result?.kind === 'found' ? result.scores : null);
+    dial.setRefused(result?.kind === 'none' || result?.kind === 'private');
+  }, [dial, answer]);
 
   useEffect(() => {
-    if (!field || !offline) return;
-    field.ripple({ x: window.innerWidth / 2, y: window.scrollY + window.innerHeight * 0.4 });
-  }, [field, offline]);
+    if (offline) dial?.ripple();
+  }, [dial, offline]);
 
-  /* Hand the words of every answer and the open card to the field, so they can fly into place */
+  /* Hand the words of every answer and the open card to the dial, so they can fly into place */
   useLayoutEffect(() => {
     const hero = heroRef.current;
+    const column = columnRef.current;
     const panel = panelRef.current;
-    if (!field || !hero || !panel) return;
-    const box = pageBox;
+    if (!dial || !hero || !column || !panel) return;
 
     const collect = () => {
-      const card = hero.querySelector('[data-card]');
-      measure();
-      field.setClear(card ? [box(card)] : []);
-      field.assemble(
+      const card = hero.querySelector<HTMLElement>('[data-card]');
+      if (card) {
+        /* Keep the card on screen */
+        card.style.translate = '0px 0px';
+        const edge = card.getBoundingClientRect();
+        const nudge = (low: number, high: number, limit: number) =>
+          low < 12 ? 12 - low : high > limit - 12 ? limit - 12 - high : 0;
+        const across = nudge(edge.left, edge.right, window.innerWidth);
+        const down = nudge(edge.top, edge.bottom, window.innerHeight);
+        card.style.translate = `${across}px ${down}px`;
+      }
+      dial.setClear(card ? [card.getBoundingClientRect()] : []);
+
+      const moving = travel(column);
+      dial.assemble(
         [...hero.querySelectorAll<HTMLElement>('[data-answer]')].map((sentence) => {
           const style = getComputedStyle(sentence);
-          const line = box(sentence);
-          const middle = line.top + line.height / 2;
-          const isCard = sentence.closest('[data-card]') !== null;
+          const settle = sentence.closest('[data-card]') ? 0 : moving;
           return {
             fact: Number(sentence.dataset.answer),
             words: [...sentence.querySelectorAll('[data-word]')].map((word) => {
-              const place = box(word);
-              return { x: place.left + place.width / 2, y: place.top + place.height / 2 };
+              const { left, top, width, height } = word.getBoundingClientRect();
+              return {
+                x: left + window.scrollX + width / 2,
+                y: top + window.scrollY - settle + height / 2,
+              };
             }),
             font: `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`,
             ink: style.color,
-            /* Cards sit next to their cluster, so they need no thread */
-            left: { x: isCard ? line.left : line.left - 14, y: middle },
-            right: { x: isCard ? line.left : line.left + line.width + 14, y: middle },
             onTakeoff: () => {
               sentence.dataset.state = 'flying';
             },
@@ -375,7 +423,7 @@ export default function HeroMind() {
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [field, answer, peek, measure]);
+  }, [dial, answer, peek, active]);
 
   const overControl = (target: EventTarget) =>
     target instanceof Element && Boolean(target.closest('a, button, input, form, [data-answer]'));
@@ -386,49 +434,29 @@ export default function HeroMind() {
   }, []);
 
   const point = (event: ReactPointerEvent) => {
-    const hero = heroRef.current;
-    if (!field || !hero || event.pointerType !== 'mouse') return;
-    const reading = answer?.result.hits.map((hit) => factPosition.get(hit.fact.id)) ?? [];
-    const near = overControl(event.target)
+    if (!dial || event.pointerType !== 'mouse') return;
+    const found = overControl(event.target)
       ? -1
-      : field.factAt({ x: event.pageX, y: event.pageY });
-    const found = reading.includes(near) ? -1 : near;
-    field.hover(found);
+      : dial.factAt({ x: event.clientX, y: event.clientY }, 16);
+    dial.hover(found);
     setPointing(found >= 0);
 
-    if (found === (peek?.fact ?? -1)) {
-      window.clearTimeout(peekTimer.current);
-      return;
-    }
     window.clearTimeout(peekTimer.current);
+    if (found === (peek?.fact ?? -1)) return;
     peekTimer.current = window.setTimeout(
       () => {
-        if (found < 0) {
-          setPeek(null);
-          return;
-        }
-        endDemo();
-        const centre = field.centreOf(found);
-        const top = centre.y - hero.offsetTop;
-        const above = top > hero.clientHeight * 0.6;
-        setPeek({
-          fact: found,
-          left: Math.max(
-            12,
-            Math.min(hero.clientWidth - PEEK_WIDTH - 12, centre.x - PEEK_WIDTH / 2),
-          ),
-          top: above ? top - 24 : top + 24,
-          above,
-        });
+        const place = found < 0 ? null : dial.placeOf(found);
+        if (place) endDemo();
+        setPeek(place ? { fact: found, ...place } : null);
       },
-      found < 0 ? 180 : 130,
+      found < 0 ? 180 : 110,
     );
   };
 
-  /* Clicking a cluster asks the question it answers */
+  /* Clicking a fact on the dial asks the question it answers */
   const pick = (event: ReactPointerEvent) => {
-    if (!field || overControl(event.target)) return;
-    const found = field.factAt({ x: event.pageX, y: event.pageY }, 34);
+    if (!dial || overControl(event.target)) return;
+    const found = dial.factAt({ x: event.clientX, y: event.clientY }, 22);
     if (found < 0) return;
     const fact = facts[found];
     const question = questionsFor[fact.id]?.[0] ?? fact.label;
@@ -450,71 +478,59 @@ export default function HeroMind() {
   return (
     <section
       ref={heroRef}
-      className="relative z-10 flex min-h-screen justify-center px-4 pb-16 pt-[max(4rem,8.5svh)]"
+      data-active={active}
+      data-asking={asking}
+      className="mind-hero"
       style={{ cursor: pointing ? 'pointer' : undefined }}
       onPointerMove={point}
       onPointerLeave={() => {
-        field?.hover(-1);
+        dial?.hover(-1);
         setPointing(false);
         closePeek();
       }}
       onPointerUp={pick}
     >
-      {[glowRef, lineRef].map((ref, index) => (
-        <canvas
-          key={index}
-          ref={ref}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-10 h-full w-full"
-        />
-      ))}
+      <div ref={largeRef} aria-hidden="true" className="mind-dial-large" />
 
-      <motion.div
-        variants={container}
-        initial="hidden"
-        animate="show"
-        className="w-full max-w-2xl text-center"
-      >
-        <div ref={columnRef}>
-          <motion.div variants={item} className="mb-5 flex justify-center">
-            <div
-              data-obstacle
-              className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-[var(--accent-border)] bg-[var(--surface)] shadow-[0_10px_32px_rgba(0,200,150,0.14),var(--shadow-card)] sm:h-28 sm:w-28"
+      <div ref={columnRef} className="mind-column">
+        <motion.div variants={container} initial="hidden" animate="show">
+          <div className="mind-intro">
+            <div ref={smallRef} aria-hidden="true" className="mind-dial-small" />
+            <motion.div variants={item} className="mb-4 flex justify-center">
+              <div className="mind-portrait relative overflow-hidden rounded-full border-2 border-[var(--accent-border)] bg-[var(--surface)] shadow-[0_10px_32px_rgba(0,200,150,0.14),var(--shadow-card)]">
+                <Image
+                  src="/images/adi-profile.png"
+                  alt="Portrait of Adi"
+                  fill
+                  priority
+                  sizes="(min-width: 640px) 6rem, 5rem"
+                  className="scale-[1.32] object-cover"
+                  style={{ objectPosition: 'center 40%' }}
+                />
+              </div>
+            </motion.div>
+
+            <motion.h1
+              variants={item}
+              className="mind-name mb-2 text-3xl font-bold tracking-tight text-[var(--text)] lg:text-5xl"
             >
-              <Image
-                src="/images/adi-profile.png"
-                alt="Portrait of Adi"
-                fill
-                priority
-                sizes="(min-width: 640px) 7rem, 6rem"
-                className="scale-[1.32] object-cover"
-                style={{ objectPosition: 'center 40%' }}
-              />
-            </div>
-          </motion.div>
+              Hey, I&apos;m Adi
+            </motion.h1>
 
-          <motion.h1
-            variants={item}
-            data-obstacle
-            className="mb-2 text-3xl font-bold tracking-tight text-[var(--text)] sm:text-5xl"
-          >
-            Hey, I&apos;m Adi
-          </motion.h1>
-
-          <motion.p
-            variants={item}
-            data-obstacle
-            className="mx-auto max-w-[20rem] text-[13px] font-medium leading-6 text-[var(--text-muted)] sm:max-w-2xl sm:text-base sm:leading-7"
-          >
-            Generative AI Engineer | RAG, AI Agents &amp; LLM Evaluation | Python, FastAPI, AWS
-          </motion.p>
+            <motion.p
+              variants={item}
+              className="mind-title mx-auto max-w-[15.5rem] text-balance text-[13px] font-medium leading-6 text-[var(--text-muted)] lg:max-w-2xl lg:text-base lg:leading-7"
+            >
+              Generative AI Engineer | RAG, AI Agents &amp; LLM Evaluation | Python, FastAPI, AWS
+            </motion.p>
+          </div>
 
           <motion.form
+            ref={formRef}
             variants={item}
             onSubmit={submit}
             role="search"
-            data-obstacle
-            className="mx-auto mt-7 flex w-full items-center gap-2 rounded-2xl border border-[var(--border-accent)] bg-white/90 px-4 py-3 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] focus-within:border-[var(--accent-border)] focus-within:shadow-[0_0_0_4px_var(--accent-dim),var(--shadow-card)]"
+            className="mind-form mx-auto mt-8 flex w-full items-center gap-2 rounded-2xl border border-[var(--border-accent)] bg-white px-4 py-3 transition-[border-color] duration-500"
           >
             <input
               type="text"
@@ -523,7 +539,10 @@ export default function HeroMind() {
               onFocus={() => {
                 endDemo();
                 wake();
+                closePeek();
+                setFocused(true);
               }}
+              onBlur={() => setFocused(false)}
               placeholder={placeholder}
               aria-label="Ask about my work"
               autoComplete="off"
@@ -545,8 +564,7 @@ export default function HeroMind() {
 
           <motion.p
             variants={item}
-            data-obstacle
-            className="mt-3 flex min-h-5 items-center justify-center gap-2 text-xs leading-5 text-[var(--text-muted)]"
+            className="mind-status mt-7 flex min-h-5 items-center justify-center gap-2 text-xs leading-5 text-[var(--text-muted)]"
           >
             {offline ? (
               <WifiOff size={13} className="shrink-0 text-[var(--accent)]" />
@@ -563,25 +581,24 @@ export default function HeroMind() {
 
           <motion.div
             variants={item}
-            data-obstacle
-            className="mt-4 flex flex-wrap justify-center gap-2"
+            className="mind-rest mind-nav mt-4 flex flex-wrap justify-center gap-2"
           >
             {NAV_ITEMS.map(({ label, icon: Icon, question, color }) => (
               <button
                 key={label}
                 type="button"
                 onClick={() => goToChat(question)}
-                className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-white/85 px-3.5 py-1.5 text-sm font-medium text-[var(--text-sec)] shadow-[var(--shadow-card)] transition-transform hover:-translate-y-0.5"
+                className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-3.5 py-1.5 text-sm font-medium text-[var(--text-sec)] shadow-[var(--shadow-card)] transition-transform hover:-translate-y-0.5"
               >
                 <Icon size={14} style={{ color }} />
                 {label}
               </button>
             ))}
           </motion.div>
-        </div>
+        </motion.div>
 
-        <div className="mt-6 min-h-[20rem]">
-          {answer ? (
+        {answer ? (
+          <div className="mt-7">
             <Answers
               panelRef={panelRef}
               result={answer.result}
@@ -590,40 +607,39 @@ export default function HeroMind() {
               lastMs={lastMs}
               onChat={() => goToChat(answer.question)}
             />
-          ) : (
-            <motion.div variants={item} data-obstacle>
-              <div className="flex flex-wrap justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    goToChat('Walk me through your best AI projects and what each one proves')
-                  }
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)] px-4 py-2 text-sm font-medium text-[var(--text)] transition-opacity hover:opacity-80"
-                >
-                  Explore in chat
-                </button>
-                <a
-                  href="#projects"
-                  className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white/85 px-4 py-2 text-sm font-medium text-[var(--text-sec)] transition-opacity hover:opacity-80"
-                >
-                  See featured projects
-                  <ArrowDownRight size={15} className="text-[var(--accent)]" />
-                </a>
-              </div>
-              <p className="mt-6 text-xs text-[var(--text-muted)]">
-                {facts.length} facts, {totalWords.toLocaleString('en-US')} words, one per dot.{' '}
-                <span className="hidden [@media(hover:hover)]:inline">
-                  Point at a cluster to read it.
-                </span>
-                <span className="[@media(hover:hover)]:hidden">Tap a cluster to ask it.</span>
-              </p>
-              <div ref={panelRef} />
-            </motion.div>
-          )}
-        </div>
-      </motion.div>
+          </div>
+        ) : (
+          <div ref={panelRef} className="mind-rest mind-lower mt-5">
+            <div className="flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() =>
+                  goToChat('Walk me through your best AI projects and what each one proves')
+                }
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--accent-border)] bg-[var(--accent-dim)] px-4 py-2 text-sm font-medium text-[var(--text)] transition-opacity hover:opacity-80"
+              >
+                Explore in chat
+              </button>
+              <a
+                href="#projects"
+                className="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-white px-4 py-2 text-sm font-medium text-[var(--text-sec)] transition-opacity hover:opacity-80"
+              >
+                See featured projects
+                <ArrowDownRight size={15} className="text-[var(--accent)]" />
+              </a>
+            </div>
+            <p className="mind-stats mx-auto mt-4 max-w-[22rem] text-xs leading-5 text-[var(--text-muted)]">
+              {facts.length} facts, {totalWords.toLocaleString('en-US')} words, one per line.{' '}
+              <span className="hidden [@media(hover:hover)]:inline">
+                Point at the dial to read it.
+              </span>
+              <span className="[@media(hover:hover)]:hidden">Tap the dial to ask it.</span>
+            </p>
+          </div>
+        )}
+      </div>
 
-      {peek ? <PeekCard peek={peek} /> : null}
+      {peek && !active ? <PeekCard peek={peek} /> : null}
 
       <p role="status" className="sr-only">
         {answer?.settled && demo === null ? spoken(answer.result) : ''}
@@ -632,18 +648,21 @@ export default function HeroMind() {
   );
 }
 
-/* One fact, read in place */
+/* One fact, read off the dial */
 function PeekCard({ peek }: { peek: Peek }) {
   const fact = facts[peek.fact];
+  const lean = (direction: number) => (direction > 0.3 ? '0%' : direction < -0.3 ? '-100%' : '-50%');
   return (
     <div
       key={fact.id}
       data-card
       aria-hidden="true"
-      className={`pointer-events-none absolute z-20 rounded-2xl border border-[var(--accent-border)] bg-white p-4 text-left shadow-[var(--shadow-hover)] ${
-        peek.above ? '-translate-y-full' : ''
-      }`}
-      style={{ left: peek.left, top: peek.top, width: PEEK_WIDTH }}
+      className="pointer-events-none fixed z-30 w-[17rem] rounded-2xl border border-[var(--accent-border)] bg-white p-4 text-left shadow-[var(--shadow-hover)]"
+      style={{
+        left: peek.x + peek.nx * 48,
+        top: peek.y + peek.ny * 48,
+        transform: `translate(${lean(peek.nx)}, ${lean(peek.ny)})`,
+      }}
     >
       <p className="text-xs font-semibold text-[var(--text)]">{fact.label}</p>
       <p
@@ -694,11 +713,7 @@ function Answers({
   )}&body=${encodeURIComponent(question)}`;
 
   return (
-    <div
-      ref={panelRef}
-      data-obstacle
-      className="mx-auto max-w-[38rem] text-left"
-    >
+    <div ref={panelRef} className="mx-auto max-w-[38rem] text-left">
       {absent && !refused ? (
         <p className="mb-4 rounded-2xl border border-[var(--border)] bg-white/85 px-4 py-2.5 text-sm text-[var(--text-sec)]">
           <strong className="font-semibold text-[var(--text)]">{absent}</strong> isn’t mentioned

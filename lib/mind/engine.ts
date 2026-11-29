@@ -224,6 +224,20 @@ const rewriteTech = (text: string) =>
 
 const wordsOf = (text: string) => normalizeWords(rewriteTech(normalize(text)));
 
+/* Each displayed word's terms. "Spring Boot" counts as one technology across both words. */
+function displayTerms(words: string[]): string[][] {
+  const terms = words.map(wordsOf);
+  for (let i = 0; i + 1 < words.length; i++) {
+    const together = wordsOf(`${words[i]} ${words[i + 1]}`);
+    const joined = together.find((term) => !terms[i].includes(term) && !terms[i + 1].includes(term));
+    if (joined && knownTech.has(joined)) {
+      terms[i] = [...terms[i], joined];
+      terms[i + 1] = [...terms[i + 1], joined];
+    }
+  }
+  return terms;
+}
+
 const isFiller = (word: string) => STOPWORDS.has(word) || /^\d$/.test(word);
 
 export class SearchEngine {
@@ -281,7 +295,7 @@ export class SearchEngine {
         questionStems: questions.map(
           (words) => new Set(words.filter((word) => !isFiller(word)).map(stem)),
         ),
-        display: displayWords(fact.text).map(wordsOf),
+        display: displayTerms(displayWords(fact.text)),
       };
     });
   }
@@ -453,7 +467,10 @@ export class SearchEngine {
         ? settings.question * asked + settings.topic * topic + settings.words * words
         : 0.35 * asked + 0.65 * words;
       /* A near-identical question is strong evidence even when its wording is all filler */
-      const score = Math.max(blended, asked >= SAME_QUESTION ? asked * 0.85 : 0);
+      const score = onlyTech
+        ? /* A named technology is either there or it is not */
+          0.86 * words + 0.14 * (asked >= SAME_QUESTION ? asked : 0)
+        : Math.max(blended, asked >= SAME_QUESTION ? asked * 0.85 : 0);
 
       return {
         entry,

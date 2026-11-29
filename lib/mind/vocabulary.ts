@@ -89,10 +89,10 @@ export const TECHNOLOGIES = `python java javascript typescript golang rust scala
   kafka rabbitmq activemq spark hadoop hive flink airflow dbt snowflake databricks redshift bigquery tableau
   powerbi looker qlik informatica talend ssis alteryx
   postgresql postgres mysql mariadb sqlite mongodb cassandra dynamodb redis elasticsearch opensearch neo4j
-  oracle db2 couchbase supabase firebase prisma
-  aws azure gcp ec2 lambda sagemaker bedrock vertex heroku vercel netlify cloudflare
+  oracle db2 couchbase supabase firebase prisma cosmosdb sqlserver
+  aws azure gcp ec2 ecs aks lambda sagemaker bedrock vertex heroku vercel netlify cloudflare
   docker kubernetes terraform ansible puppet chef jenkins gitlab github circleci helm istio prometheus grafana
-  datadog splunk newrelic sentry kibana nagios
+  datadog splunk newrelic sentry kibana nagios opentelemetry
   openai claude gemini anthropic llama mistral cohere ollama huggingface langchain langgraph llamaindex crewai
   autogen haystack dspy chromadb pinecone weaviate milvus qdrant faiss pgvector streamlit gradio
   pytorch tensorflow keras jax sklearn scikit xgboost lightgbm spacy nltk opencv pandas numpy mlflow kubeflow
@@ -127,6 +127,9 @@ export const TECH_PHRASES: Array<[RegExp, string]> = [
   [/\bruby on rails\b/g, 'ruby'],
   [/\bpower bi\b/g, 'powerbi'],
   [/\bspring boot\b/g, 'springboot'],
+  [/\bcosmos( db)?\b/g, 'cosmosdb'],
+  [/\b(ms |microsoft )?sql server\b/g, 'sqlserver'],
+  [/\bopen ?telemetry\b/g, 'opentelemetry'],
   [/\bhugging face\b/g, 'huggingface'],
   [/\bgoogle cloud\b/g, 'gcp'],
   [/\bamazon web services\b/g, 'aws'],
@@ -158,6 +161,9 @@ export const TECH_NAMES: Record<string, string> = {
   crewai: 'CrewAI',
   sagemaker: 'SageMaker',
   sap: 'SAP',
+  cosmosdb: 'Cosmos DB',
+  sqlserver: 'SQL Server',
+  opentelemetry: 'OpenTelemetry',
   fpga: 'FPGA',
 };
 

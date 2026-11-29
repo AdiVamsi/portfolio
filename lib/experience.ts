@@ -1,3 +1,5 @@
+export type Toolkit = { label: string; items: string[] };
+
 export type Role = {
   slug: string;
   title: string;
@@ -8,7 +10,7 @@ export type Role = {
   summary: string;
   highlights: string[];
   impact: string;
-  stack: string[];
+  toolkit: Toolkit[];
 };
 
 export const roles: Role[] = [
@@ -31,7 +33,60 @@ export const roles: Role[] = [
     ],
     impact:
       'The assistant paired live API data with retrieval and clear escalation rules, and every change was measured against an evaluation set and regression tests.',
-    stack: ['Python', 'FastAPI', 'RAG', 'Function Calling', 'Reranking', 'LLM Evaluation'],
+    toolkit: [
+      {
+        label: 'LLM and retrieval',
+        items: [
+          'Python',
+          'RAG',
+          'Embeddings',
+          'Vector Search',
+          'ChromaDB',
+          'Metadata Filtering',
+          'Reranking',
+          'LangChain',
+          'LangGraph',
+          'OpenAI API',
+          'Claude',
+          'Gemini',
+          'Prompt Engineering',
+          'Function Calling',
+          'Structured Outputs',
+        ],
+      },
+      {
+        label: 'Safety and evaluation',
+        items: [
+          'LLM Evaluation',
+          'Guardrails',
+          'Escalation Rules',
+          'Human-in-the-Loop Review',
+          'Prompt and Tool Regression Testing',
+          'Load Testing',
+        ],
+      },
+      {
+        label: 'Backend and platform',
+        items: [
+          'FastAPI',
+          'REST API Integration',
+          'Async Python',
+          'Response Caching',
+          'Redis',
+          'PostgreSQL',
+          'SQL',
+          'Kafka',
+          'Airflow',
+          'AWS (Bedrock, Lambda, ECS, S3)',
+          'Docker',
+          'Kubernetes',
+          'GitHub Actions',
+          'CI/CD',
+          'OpenTelemetry',
+          'Production Monitoring',
+        ],
+      },
+    ],
   },
   {
     slug: 'microsoft',
@@ -51,7 +106,53 @@ export const roles: Role[] = [
     ],
     impact:
       'Built a strong foundation in distributed backend services: API contracts, performance, observability, and failure handling.',
-    stack: ['Python', 'REST APIs', 'Distributed Systems', 'CI', 'Structured Logging', 'Load Testing'],
+    toolkit: [
+      {
+        label: 'APIs and services',
+        items: [
+          'Python',
+          'Java',
+          'C#',
+          'Spring Boot',
+          'REST APIs',
+          'Microservices',
+          'Distributed Systems',
+          'API Contract Testing',
+          'Input Validation',
+          'API Testing',
+          'API Regression Automation',
+        ],
+      },
+      {
+        label: 'Reliability and diagnostics',
+        items: [
+          'Latency Profiling',
+          'Database Read Batching',
+          'Retry and Timeout Handling',
+          'Duplicate-Request Handling',
+          'Correlation IDs and Request Tracing',
+          'Structured Logging',
+          'On-Call Diagnostics',
+          'Production Monitoring',
+          'Load Testing',
+        ],
+      },
+      {
+        label: 'Data and platform',
+        items: [
+          'SQL',
+          'PostgreSQL',
+          'Azure (App Service, AKS, Functions)',
+          'Cosmos DB',
+          'Azure SQL',
+          'SQL Server',
+          'Docker',
+          'Kubernetes',
+          'CI',
+          'Git',
+        ],
+      },
+    ],
   },
 ];
 

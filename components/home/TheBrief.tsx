@@ -4,6 +4,7 @@ import { motion, useInView } from 'framer-motion';
 import { useRef } from 'react';
 import { Briefcase, GraduationCap, Signal, Cpu, MapPin, FileCheck } from 'lucide-react';
 import { roleAnchor } from '@/lib/evidence';
+import { roles } from '@/lib/experience';
 import { portfolioProjects } from '@/lib/portfolioProjects';
 import { skillGroups, type SkillGroup } from '@/lib/skills';
 
@@ -15,7 +16,6 @@ const experience = [
     period: 'Jan 2023 – Nov 2026',
     current: true,
     focus: 'Python and FastAPI assistant for curbside and delivery support; top-three retrieval accuracy up from 78% to 89%',
-    stack: ['Python', 'FastAPI', 'RAG'],
   },
   {
     slug: 'microsoft',
@@ -24,7 +24,6 @@ const experience = [
     period: 'Dec 2020 – Dec 2022',
     current: false,
     focus: 'REST endpoints for a distributed backend service; p95 latency on a key endpoint cut from 480 ms to 350 ms',
-    stack: ['Python', 'REST APIs', 'CI'],
   },
 ];
 
@@ -49,6 +48,8 @@ const skillColors: Record<SkillGroup['color'], string> = {
   amber: '#fbbf24',
   blue: '#60a5fa',
 };
+
+const toolkitFor = (slug: string) => roles.find((role) => role.slug === slug)?.toolkit ?? [];
 
 const stagger = {
   hidden: {},
@@ -108,117 +109,87 @@ export default function TheBrief() {
 
         {/* Bento Grid */}
         <motion.div variants={stagger} className="mt-12 grid gap-4 lg:grid-cols-3">
-          {/* Column 1: Experience */}
+          {/* Experience, full width */}
           <motion.div
             variants={fadeUp}
-            className="rounded-[2rem] border p-5 sm:p-6"
+            className="rounded-[2rem] border p-5 sm:p-8 lg:col-span-3"
             style={{
               borderColor: 'var(--border)',
               background: 'linear-gradient(180deg, rgba(255,255,255,0.92), rgba(248,248,248,0.96))',
               boxShadow: 'var(--shadow-card)',
             }}
           >
-            <div className="flex items-center gap-3">
-              <div
-                className="flex h-10 w-10 items-center justify-center rounded-[0.85rem]"
-                style={{ background: 'var(--accent-dim)', border: '1px solid var(--accent-border)' }}
-              >
-                <Briefcase size={18} style={{ color: 'var(--accent)' }} />
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-10 w-10 items-center justify-center rounded-[0.85rem]"
+                  style={{ background: 'var(--accent-dim)', border: '1px solid var(--accent-border)' }}
+                >
+                  <Briefcase size={18} style={{ color: 'var(--accent)' }} />
+                </div>
+                <p className="text-xs font-medium uppercase tracking-[0.2em]" style={{ color: 'var(--text-faint)' }}>
+                  Experience
+                </p>
               </div>
-              <p className="text-xs font-medium uppercase tracking-[0.2em]" style={{ color: 'var(--text-faint)' }}>
-                Experience
-              </p>
+              <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-xs font-medium text-[var(--text-sec)]">
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={13} className="text-[var(--accent)]" />
+                  San Antonio, TX, open to relocate anywhere
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <FileCheck size={13} className="text-[var(--accent)]" />
+                  Immediately available, GenAI and backend roles
+                </span>
+              </div>
             </div>
 
-            <div className="mt-6 space-y-5">
-              {experience.map((role, idx) => (
-                <div key={role.company} id={roleAnchor(role.slug)} className="relative rounded-r-xl pl-5">
-                  {/* Timeline line — only between items, not after the last */}
-                  {idx < experience.length - 1 && (
-                    <div
-                      className="absolute left-0 top-[6px] h-full w-px"
-                      style={{ background: role.current ? 'var(--accent)' : 'var(--border)' }}
-                    />
-                  )}
-                  {/* Timeline dot */}
-                  <div
-                    className="absolute left-[-3.5px] top-[6px] h-2 w-2 rounded-full"
-                    style={{
-                      background: role.current ? 'var(--accent)' : 'var(--text-faint)',
-                      boxShadow: role.current ? '0 0 0 4px rgba(0,200,150,0.15)' : 'none',
-                    }}
-                  />
-
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                        {role.title}
-                      </p>
-                      <p className="mt-0.5 text-sm" style={{ color: 'var(--text-muted)' }}>
-                        {role.company}
-                      </p>
-                    </div>
-                    {role.current && (
-                      <span
-                        className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]"
-                        style={{ color: 'var(--accent)', background: 'var(--accent-dim)', border: '1px solid var(--accent-border)' }}
-                      >
-                        <span className="dot-accent" style={{ width: '5px', height: '5px' }} />
-                        Latest
-                      </span>
-                    )}
+            <div className="mt-3 divide-y divide-[var(--border)]">
+              {experience.map((role) => (
+                <div
+                  key={role.company}
+                  id={roleAnchor(role.slug)}
+                  data-reading={role.company}
+                  className="grid gap-x-10 gap-y-5 py-7 last:pb-1 lg:grid-cols-[17rem_minmax(0,1fr)]"
+                >
+                  <div>
+                    <p className="flex items-center gap-2.5 text-base font-semibold text-[var(--text)]">
+                      {role.title}
+                      {role.current && (
+                        <span
+                          className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]"
+                          style={{ color: 'var(--accent)', background: 'var(--accent-dim)', border: '1px solid var(--accent-border)' }}
+                        >
+                          <span className="dot-accent" style={{ width: '5px', height: '5px' }} />
+                          Latest
+                        </span>
+                      )}
+                    </p>
+                    <p className="mt-0.5 text-sm text-[var(--text-sec)]">
+                      {role.company}, {role.period}
+                    </p>
+                    <p className="mt-2.5 text-[13px] leading-6 text-[var(--text-sec)]">{role.focus}</p>
                   </div>
 
-                  <p className="mt-1 text-xs" style={{ color: 'var(--text-faint)' }}>
-                    {role.period}
-                  </p>
-                  <p className="mt-2 text-[13px] leading-6" style={{ color: 'var(--text-sec)' }}>
-                    {role.focus}
-                  </p>
-
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {role.stack.map((tech) => (
-                      <span
-                        key={tech}
-                        className="rounded-full px-2.5 py-0.5 text-[10px] font-medium"
-                        style={{
-                          color: 'var(--text-muted)',
-                          background: 'rgba(255,255,255,0.72)',
-                          border: '1px solid var(--border)',
-                        }}
-                      >
-                        {tech}
-                      </span>
+                  <div className="grid gap-x-8 gap-y-5 sm:grid-cols-3">
+                    {toolkitFor(role.slug).map(({ label, items }) => (
+                      <div key={label} className="border-l-2 border-[var(--accent-border)] pl-4">
+                        <p className="text-[13px] font-semibold text-[var(--text)]">{label}</p>
+                        <p className="mt-1.5 text-[13px] leading-6 text-[var(--text-sec)]">
+                          {items.join(', ')}
+                        </p>
+                      </div>
                     ))}
                   </div>
                 </div>
               ))}
             </div>
-
-            {/* Status bar at bottom */}
-            <div
-              className="mt-6 rounded-[1.2rem] border p-3.5"
-              style={{ borderColor: 'var(--border)', background: 'rgba(255,255,255,0.62)' }}
-            >
-              <div className="flex items-center gap-2">
-                <MapPin size={13} style={{ color: 'var(--accent)' }} />
-                <p className="text-xs font-medium" style={{ color: 'var(--text-sec)' }}>
-                  San Antonio, TX &middot; Open to relocate anywhere
-                </p>
-              </div>
-              <div className="mt-2 flex items-center gap-2">
-                <FileCheck size={13} style={{ color: 'var(--accent)' }} />
-                <p className="text-xs font-medium" style={{ color: 'var(--text-sec)' }}>
-                  Immediately available &middot; GenAI and backend roles
-                </p>
-              </div>
-            </div>
           </motion.div>
 
-          {/* Column 2: Technical Stack */}
+          {/* Technical stack */}
           <motion.div
+            data-reading="Skills"
             variants={fadeUp}
-            className="rounded-[2rem] border p-5 sm:p-6"
+            className="rounded-[2rem] border p-5 sm:p-8 lg:col-span-2"
             style={{
               borderColor: 'var(--border)',
               background: 'linear-gradient(180deg, rgba(255,255,255,0.92), rgba(248,248,248,0.96))',
@@ -237,7 +208,7 @@ export default function TheBrief() {
               </p>
             </div>
 
-            <div className="mt-6 space-y-5">
+            <div className="mt-6 grid gap-x-8 gap-y-6 sm:grid-cols-2">
               {skillGroups.map((group) => (
                 <div key={group.label}>
                   <p
@@ -263,26 +234,27 @@ export default function TheBrief() {
                   </div>
                 </div>
               ))}
-            </div>
 
-            <div
-              className="mt-6 rounded-[1.2rem] border p-3.5"
-              style={{
-                borderColor: 'var(--accent-border)',
-                background: 'var(--accent-dim)',
-              }}
-            >
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--accent)' }}>
-                Role Focus
-              </p>
-              <p className="mt-1.5 text-xs leading-5" style={{ color: 'var(--text-sec)' }}>
-                LLM applications &middot; RAG and agents &middot; evaluation &middot; Python backends
-              </p>
+              <div
+                className="self-start rounded-[1.2rem] border p-3.5"
+                style={{
+                  borderColor: 'var(--accent-border)',
+                  background: 'var(--accent-dim)',
+                }}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-[0.14em]" style={{ color: 'var(--accent)' }}>
+                  Role Focus
+                </p>
+                <p className="mt-1.5 text-xs leading-5" style={{ color: 'var(--text-sec)' }}>
+                  LLM applications &middot; RAG and agents &middot; evaluation &middot; Python backends
+                </p>
+              </div>
             </div>
           </motion.div>
 
-          {/* Column 3: Education */}
+          {/* Education */}
           <motion.div
+            data-reading="Education"
             variants={fadeUp}
             className="rounded-[2rem] border p-5 sm:p-6"
             style={{

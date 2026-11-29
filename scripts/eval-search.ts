@@ -39,6 +39,12 @@ const supports = (question: Question, fact: (typeof facts)[number]) =>
 /* A question whose evidence was edited off the site is no longer a fair question */
 const isFair = (question: Question) => facts.some((fact) => supports(question, fact));
 
+/* Nor is asking for a technology to be missing once the site lists it */
+const stillUnlisted = (term: string) =>
+  !facts.some((fact) =>
+    new RegExp(`(^|[^a-z0-9])${term.replace(/[^a-z0-9 ]/gi, '\\$&')}($|[^a-z0-9])`, 'i').test(fact.text),
+  );
+
 const answered = (question: Question, result: SearchResult) =>
   result.hits.some((hit) => supports(question, hit.fact));
 
@@ -66,7 +72,7 @@ for (const { name, data } of sets) {
     add(refused, passed);
     if (!passed) failures.push(`${name}: answered off-topic "${q}"`);
   }
-  for (const { q, term } of data.notListed) {
+  for (const { q, term } of data.notListed.filter((item) => stillUnlisted(item.term))) {
     const passed = engine.search(q).missing.some((item) => item.toLowerCase() === term);
     add(unlisted, passed);
     if (!passed) failures.push(`${name}: did not flag "${term}"`);

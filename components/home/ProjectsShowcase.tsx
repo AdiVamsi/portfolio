@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import { ArrowUpRight, BriefcaseBusiness, ChevronDown } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { factAnchor, projectAnchor } from '@/lib/evidence';
+import { factAnchor, projectAnchor, projectTitle } from '@/lib/evidence';
 import { portfolioProjects, type PortfolioProject } from '@/lib/portfolioProjects';
 
 const highlightedProjects = portfolioProjects.filter((project) => project.featured);
@@ -158,6 +158,7 @@ function HighlightedProject({ project, index }: { project: PortfolioProject; ind
     <article
       id={articleId(project)}
       data-slug={project.slug}
+      data-reading={projectTitle(project.name)}
       aria-labelledby={headingId}
       className="relative overflow-hidden rounded-[2rem] border border-[var(--border)] bg-[linear-gradient(180deg,rgba(255,255,255,0.96),rgba(250,250,250,0.96))] p-5 shadow-[var(--shadow-card)] sm:p-8"
     >
@@ -223,6 +224,7 @@ function ProjectCard({ project }: { project: PortfolioProject }) {
   return (
     <article
       id={articleId(project)}
+      data-reading={projectTitle(project.name)}
       className="flex flex-col rounded-[1.7rem] border border-[var(--border)] bg-white/80 p-5 transition-[border-color,box-shadow] duration-200 hover:border-[var(--accent-border)] hover:shadow-[var(--shadow-card)] sm:p-6"
     >
       <p className="text-xs font-medium text-[var(--text-muted)]">

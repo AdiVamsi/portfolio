@@ -128,15 +128,15 @@ const roleFacts: Fact[] = roles.flatMap((role) => {
         also: context,
       };
     }),
-    {
-      id: `role-${role.slug}-stack`,
+    ...role.toolkit.map(({ label, items }, index) => ({
+      id: `role-${role.slug}-toolkit-${index}`,
       kind: 'role' as const,
-      label: `${role.company} stack`,
-      text: `Used at ${role.company}: ${role.stack.join(', ')}`,
+      label: `${label}, ${role.company}`,
+      text: `${label} at ${role.company}: ${items.join(', ')}`,
       source,
       href,
       list: true,
-    },
+    })),
   ];
 });
 
@@ -303,6 +303,28 @@ export const facts: Fact[] = [
   ...contactFacts,
   ...approachFacts,
   ...siteFacts,
+];
+
+/* The part of the site a fact belongs to, in the order they run round the dial */
+export function groupOf(fact: Fact): string {
+  if (fact.kind === 'role') return fact.source.split(' · ')[0];
+  if (fact.kind === 'project') return projectTitle(fact.source);
+  if (fact.kind === 'skill') return 'Skills';
+  if (fact.kind === 'education' || fact.kind === 'certification') return 'Education';
+  if (fact.kind === 'contact') return 'Contact';
+  return 'How I work';
+}
+
+export const projectTitle = (name: string) => name.split(' for ')[0];
+
+export const groupOrder = [
+  ...roles.map((role) => role.company),
+  ...portfolioProjects.map((project) => projectTitle(project.name)),
+  'Skills',
+  'Education',
+  'How I work',
+  'This site',
+  'Contact',
 ];
 
 /* Shown when a question is too general to match anything specific */

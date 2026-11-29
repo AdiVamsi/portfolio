@@ -61,7 +61,7 @@ type ExperienceRole = {
   summary?: string;
   highlights?: string[];
   impact?: string;
-  stack?: string[];
+  toolkit?: Array<{ label: string; items: string[] }>;
 };
 
 type ExperienceData = {
@@ -674,14 +674,18 @@ function ExperienceCard({ data }: { data: ExperienceData }) {
               </div>
 
               <div>
-                <p className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
-                  Stack
-                </p>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {role.stack?.map((item) => (
-                    <Badge key={item}>{item}</Badge>
-                  ))}
-                </div>
+                {role.toolkit?.map(({ label, items }) => (
+                  <div key={label} className="mb-4">
+                    <p className="text-xs font-semibold" style={{ color: 'var(--text-sec)' }}>
+                      {label}
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {items.map((item) => (
+                        <Badge key={item}>{item}</Badge>
+                      ))}
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           </div>
