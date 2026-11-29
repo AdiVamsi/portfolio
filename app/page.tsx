@@ -86,7 +86,7 @@ export default function Home() {
             className="mx-auto max-w-[17.5rem] break-words text-[13px] font-medium leading-6 sm:max-w-2xl sm:text-base sm:leading-7"
             style={{ color: 'var(--text-muted)' }}
           >
-            AI Engineer | Backend Engineer | Python, APIs, LLM Workflows, Automation | Building Production-Grade AI Systems
+            Generative AI Engineer | RAG, AI Agents &amp; LLM Evaluation | Python, FastAPI, AWS
           </motion.p>
 
           {/* Chat Input */}
@@ -177,7 +177,7 @@ export default function Home() {
             className="mt-8 text-xs"
             style={{ color: 'var(--text-faint)' }}
           >
-            Practical AI systems for real workflow use.
+            Retrieval, live data, and human review working together.
           </motion.p>
         </motion.div>
       </section>

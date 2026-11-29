@@ -18,15 +18,15 @@ import {
 
 type DetailTab = 'overview' | 'proof' | 'stack' | 'apps';
 
-const preferredProject =
-  portfolioProjects.find((project) => project.slug === 'indian-sme-engine') ?? portfolioProjects[0];
-
-const orderedProjects = [
-  preferredProject,
-  ...portfolioProjects.filter((project) => project.slug !== preferredProject.slug),
+const projectGroups = [
+  { label: 'Highlighted', projects: portfolioProjects.filter((project) => project.featured) },
+  { label: 'More projects', projects: portfolioProjects.filter((project) => !project.featured) },
 ];
 
-const statusLabel: Record<PortfolioProject['status'], string> = {
+const orderedProjects = projectGroups.flatMap((group) => group.projects);
+const preferredProject = orderedProjects[0];
+
+const statusLabel: Record<NonNullable<PortfolioProject['status']>, string> = {
   live: 'Live',
   active: 'Active',
   complete: 'Complete',
@@ -140,7 +140,7 @@ function SelectorCard({
             {project.name}
           </p>
           <p className="mt-2 text-sm leading-6" style={{ color: 'var(--text-muted)' }}>
-            {project.category} · {project.year}
+            {[project.category, project.year].filter(Boolean).join(' · ')}
           </p>
         </div>
 
@@ -224,7 +224,7 @@ export default function ProjectsShowcase() {
   return (
     <section
       id="projects"
-      className="relative overflow-hidden border-t px-4 py-20 sm:py-24"
+      className="relative overflow-clip border-t px-4 py-20 sm:py-24"
       style={{
         borderColor: 'var(--border)',
         background: `
@@ -280,17 +280,25 @@ export default function ProjectsShowcase() {
                 </p>
               </div>
 
-              <div className="grid gap-3">
-                {orderedProjects.map((project, index) => (
-                  <SelectorCard
-                    key={project.slug}
-                    index={index}
-                    project={project}
-                    active={project.slug === activeProject.slug}
-                    onSelect={() => handleProjectChange(project)}
-                  />
-                ))}
-              </div>
+              {projectGroups.map((group) => (
+                <div key={group.label} className="grid gap-3">
+                  <p
+                    className="px-1 pt-2 text-xs font-medium uppercase tracking-[0.18em]"
+                    style={{ color: 'var(--text-faint)' }}
+                  >
+                    {group.label}
+                  </p>
+                  {group.projects.map((project) => (
+                    <SelectorCard
+                      key={project.slug}
+                      index={orderedProjects.indexOf(project)}
+                      project={project}
+                      active={project.slug === activeProject.slug}
+                      onSelect={() => handleProjectChange(project)}
+                    />
+                  ))}
+                </div>
+              ))}
             </div>
 
             <AnimatePresence mode="wait">
@@ -300,7 +308,7 @@ export default function ProjectsShowcase() {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -14, scale: 0.985 }}
                 transition={{ duration: 0.24, ease: 'easeOut' }}
-                className="rounded-[2.1rem] border p-5 sm:p-6"
+                className="rounded-[2.1rem] border p-5 sm:p-6 xl:sticky xl:top-6 xl:self-start"
                 style={{
                   borderColor: 'var(--border)',
                   background: `
@@ -314,7 +322,9 @@ export default function ProjectsShowcase() {
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
                       <SurfaceBadge tone="accent">{activeProject.category}</SurfaceBadge>
-                      <SurfaceBadge>{statusLabel[activeProject.status]}</SurfaceBadge>
+                      {activeProject.status ? (
+                        <SurfaceBadge>{statusLabel[activeProject.status]}</SurfaceBadge>
+                      ) : null}
                       <span className="text-xs font-medium uppercase tracking-[0.16em]" style={{ color: 'var(--text-faint)' }}>
                         {activeProject.year}
                       </span>
@@ -328,7 +338,7 @@ export default function ProjectsShowcase() {
                     </p>
                   </div>
 
-                  <GitHubLink href={activeProject.github} />
+                  {activeProject.github ? <GitHubLink href={activeProject.github} /> : null}
                 </div>
 
                 <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">

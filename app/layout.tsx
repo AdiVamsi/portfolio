@@ -20,9 +20,9 @@ const cormorant = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: 'Adi Vamsi Sai — AI Engineer & Backend Engineer',
+  title: 'Adi Vamsi Sai — Generative AI Engineer',
   description:
-    'AI Engineer and Backend Engineer focused on Python, APIs, LLM workflows, automation, and production-grade AI systems across RAG, Text-to-SQL, agentic workflows, and backend reliability.',
+    'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
   keywords: [
     'Adi Vamsi Sai',
     'AI Engineer',
@@ -32,22 +32,22 @@ export const metadata: Metadata = {
     'LLM Engineer',
     'LLM Application Engineer',
     'Software Engineer',
-    'Python Developer',
+    'GenAI Developer',
     'Python',
     'APIs',
     'LLM Applications',
     'RAG',
     'Text-to-SQL',
-    'Prompt Chaining',
+    'LLM Evaluation',
     'AI Portfolio',
     'Workflow Automation',
     'AI Agents',
-    'Node.js',
+    'LangGraph',
     'PostgreSQL',
     'REST APIs',
-    'Spring Boot',
+    'ChromaDB',
     'FastAPI',
-    'Flask',
+    'Function Calling',
     'San Antonio',
   ],
   authors: [{ name: 'Adi Vamsi Sai' }],
@@ -55,16 +55,16 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'en_US',
-    title: 'Adi Vamsi Sai — AI Engineer & Backend Engineer',
+    title: 'Adi Vamsi Sai — Generative AI Engineer',
     description:
-      'Python and backend engineer building APIs, LLM workflows, automation, and production-grade AI systems.',
+      'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
     siteName: 'Adi Vamsi Sai — Portfolio',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Adi Vamsi Sai — AI Engineer & Backend Engineer',
+    title: 'Adi Vamsi Sai — Generative AI Engineer',
     description:
-      'AI Engineer and Backend Engineer focused on Python, APIs, LLM workflows, automation, and production-grade AI systems.',
+      'Generative AI engineer with 6+ years of software engineering experience, building Python applications that combine RAG, live API data, and human review.',
   },
   robots: {
     index: true,
@@ -80,7 +80,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body
-        className={`${manrope.variable} ${cormorant.variable} ${geistMono.variable} antialiased overflow-x-hidden`}
+        className={`${manrope.variable} ${cormorant.variable} ${geistMono.variable} antialiased overflow-x-clip`}
         style={{ background: 'var(--background)', color: 'var(--foreground)' }}
       >
         <a href="#main-content" className="skip-link">

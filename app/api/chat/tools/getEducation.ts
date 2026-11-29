@@ -8,7 +8,7 @@ export const getEducation = tool({
     return {
       degrees: [
         {
-          degree: 'Master’s degree, Information Technology',
+          degree: 'M.S., Information Technology',
           school: 'Webster University',
           period: 'Jan 2023 – May 2024',
           location: 'San Antonio, TX',
@@ -18,7 +18,7 @@ export const getEducation = tool({
           focus: ['Information Technology', 'Software systems', 'Data and analytics', 'IT management'],
         },
         {
-          degree: 'Bachelor’s degree, Computer Science Engineering',
+          degree: 'B.Tech, Computer Science Engineering',
           school: 'GITAM Deemed University',
           period: 'Jun 2016 – Jun 2020',
           location: 'Hyderabad, India',

@@ -56,7 +56,7 @@ type ExperienceRole = {
   title: string;
   period: string;
   current?: boolean;
-  type: string;
+  type?: string;
   location?: string;
   summary?: string;
   highlights?: string[];
@@ -487,9 +487,11 @@ function ProjectsCard({ data }: { data: ProjectsData }) {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone="accent">{selectedProject.category}</Badge>
-              <Badge tone={statusTone[selectedProject.status] || 'neutral'}>
-                {selectedProject.status}
-              </Badge>
+              {selectedProject.status && (
+                <Badge tone={statusTone[selectedProject.status] || 'neutral'}>
+                  {selectedProject.status}
+                </Badge>
+              )}
               <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
                 {selectedProject.year}
               </span>
@@ -503,7 +505,7 @@ function ProjectsCard({ data }: { data: ProjectsData }) {
             </p>
           </div>
 
-          <ActionLink href={selectedProject.github}>GitHub</ActionLink>
+          {selectedProject.github && <ActionLink href={selectedProject.github}>GitHub</ActionLink>}
         </div>
 
         <p className="mt-4 text-sm leading-7" style={{ color: 'var(--text-sec)' }}>
@@ -704,9 +706,11 @@ function ExperienceCard({ data }: { data: ExperienceData }) {
                 <p className="text-xs font-medium uppercase tracking-[0.12em]" style={{ color: 'var(--text-faint)' }}>
                   {role.period}
                 </p>
-                <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-                  {role.type}
-                </p>
+                {role.type && (
+                  <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                    {role.type}
+                  </p>
+                )}
                 {role.location && (
                   <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
                     {role.location}
