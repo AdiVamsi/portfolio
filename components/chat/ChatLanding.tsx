@@ -72,12 +72,12 @@ export default function ChatLanding({ onSelect }: ChatLandingProps) {
 
         <p className="mx-auto mt-4 max-w-2xl text-sm leading-7 sm:text-base"
           style={{ color: 'var(--text-muted)' }}>
-          Ask about my projects, stack, experience, or how I approach building AI systems.
-          This assistant knows everything — just type a question.
+          An assistant that answers from my projects, my experience, and my resume.
+          If it doesn’t know something, it’ll say so.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-xs">
-          {['6+ years', 'RAG + AI agents', 'LLM evaluation', 'Open to relocate anywhere'].map((item) => (
+          {['Six years in software', 'AI assistants', 'Backend services', 'Happy to relocate'].map((item) => (
             <span
               key={item}
               className="rounded-full border px-3 py-1"

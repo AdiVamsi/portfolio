@@ -7,7 +7,7 @@ import { useRouter } from 'next/navigation';
 
 const sections = [
   { label: 'Projects', href: '#projects' },
-  { label: 'Brief', href: '#brief' },
+  { label: 'Experience', href: '#brief' },
 ];
 
 export default function FloatingNav() {
