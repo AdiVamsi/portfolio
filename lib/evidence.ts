@@ -271,6 +271,18 @@ const summaryFacts: Fact[] = [
   },
 ];
 
+const siteFacts: Fact[] = [
+  {
+    id: 'site-search',
+    kind: 'project',
+    label: 'This page’s search',
+    text: 'This page’s search runs entirely in your browser: keyword matching, an embedding model under 600 KB, and a trained refusal step, retested on every build',
+    source: 'This site',
+    href: 'https://github.com/AdiVamsi/portfolio',
+    also: 'website portfolio offline wifi client side',
+  },
+];
+
 const approachLabels = ['Clear APIs', 'Evaluation sets', 'Human review'];
 
 const approachFacts: Fact[] = workflowStyle.map((text, index) => ({
@@ -290,12 +302,15 @@ export const facts: Fact[] = [
   ...educationFacts,
   ...contactFacts,
   ...approachFacts,
+  ...siteFacts,
 ];
 
 /* Shown when a question is too general to match anything specific */
 export const overviewIds = portfolioProjects
   .filter((project) => project.featured)
   .map((project) => `${project.slug}-about`);
+
+export const profileIds = ['summary', ...roles.map((role) => `role-${role.slug}-summary`)];
 
 export const displayWords = (text: string) => text.split(/\s+/).filter(Boolean);
 

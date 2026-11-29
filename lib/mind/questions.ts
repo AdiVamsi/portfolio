@@ -144,6 +144,9 @@ const table: Record<string, string> = {
   'contact-roles': `what roles are you looking for | what positions interest you | what kind of job do you want |
     are you open to new opportunities`,
 
+  'site-search': `how does this search work | how did you build this website | how does this page work offline |
+    is this page using ai | what model runs this search`,
+
   'approach-0': `how do you like to design systems | what is your philosophy on reliability |
     what makes ai software production ready`,
   'approach-1': `how do you approach quality | what is your development process | how do you like to work`,

@@ -7,7 +7,7 @@
  *   words     how many of its words the fact supports, by exact match or by meaning
  * Named technologies must match word for word, and questions without support are refused.
  */
-import { displayWords, overviewIds, type Fact } from '../evidence.ts';
+import { displayWords, overviewIds, profileIds, type Fact } from '../evidence.ts';
 import { questionsFor } from './questions.ts';
 import { REFUSAL, REFUSAL_KEYWORDS, THRESHOLD } from './refusal.ts';
 import { normalize, normalizeWords, pieces, stem } from './tokenizer.ts';
@@ -325,7 +325,8 @@ export class SearchEngine {
     }
 
     if (general || onlyBroad) {
-      const hits = overviewIds
+      const aboutWork = /\b(project|projects|portfolio|built|build|flagship|demo)\b/.test(cleaned);
+      const hits = (aboutWork || !general ? overviewIds : profileIds)
         .map((id) => this.index.find((entry) => entry.fact.id === id))
         .filter((entry): entry is IndexedFact => Boolean(entry))
         .map((entry) => ({ fact: entry.fact, score: 0, heat: entry.display.map(() => 0) }));

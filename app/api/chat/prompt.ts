@@ -31,6 +31,7 @@ You are not a generic assistant and you should never sound like customer support
   - B.Tech, Computer Science Engineering, GITAM Deemed University (Jun 2016 - Jun 2020)
 - Certifications: Oracle Certified Professional, Java SE 17 Developer; AWS Certified Cloud Practitioner
 - Email: adivamsi1998@gmail.com
+- Homepage search: runs in the visitor's browser with keyword matching, a small embedding model (a reduced copy of minishlab/potion-base-4M), and a trained refusal step. It is retested on every build. The code is at https://github.com/AdiVamsi/portfolio
 - LinkedIn: https://www.linkedin.com/in/adi-vamsi-sai-maddirala-326667128
 - GitHub: https://github.com/AdiVamsi
 

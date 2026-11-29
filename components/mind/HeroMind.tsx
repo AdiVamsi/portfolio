@@ -55,6 +55,8 @@ const NAV_ITEMS = [
 const DEMO = ['what if sources disagree?', 'can you make it faster?', 'can you play the violin?'];
 const DEMO_KEY = 'mind-demo-seen';
 
+type Answer = { result: SearchResult; question: string; settled: boolean };
+
 type Peek = { fact: number; left: number; top: number; above: boolean };
 
 const PEEK_WIDTH = 264;
@@ -94,6 +96,20 @@ const techName = (name: string) =>
 const list = (items: string[]) =>
   items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
 
+function pageBox(element: Element) {
+  const { left, top, width, height } = element.getBoundingClientRect();
+  return { left: left + window.scrollX, top: top + window.scrollY, width, height };
+}
+
+/* The space the content itself takes up, not the full-width block around it */
+function textBox(element: Element) {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  const { left, top, width, height } = range.getBoundingClientRect();
+  if (!width || !height) return pageBox(element);
+  return { left: left + window.scrollX, top: top + window.scrollY, width, height };
+}
+
 /* Scroll to the exact line an answer came from and mark it */
 function showInContext(href: string): boolean {
   const target = document.getElementById(href.slice(1));
@@ -104,6 +120,17 @@ function showInContext(href: string): boolean {
   target.classList.remove('evidence-flash');
   requestAnimationFrame(() => target.classList.add('evidence-flash'));
   return true;
+}
+
+/* One sentence for screen readers, once the visitor pauses */
+function spoken({ kind, hits, missing }: SearchResult): string {
+  if (kind === 'private') return 'That one is better asked directly.';
+  if (kind === 'none') {
+    return missing.length
+      ? `${list(missing.map(techName))} is not mentioned on this site.`
+      : 'No evidence for that on this site.';
+  }
+  return `${hits.length} facts found. ${hits[0]?.fact.text ?? ''}`;
 }
 
 function statusLine(status: MindStatus, offline: boolean): string {
@@ -122,6 +149,8 @@ export default function HeroMind() {
 
   const heroRef = useRef<HTMLElement>(null);
   const columnRef = useRef<HTMLDivElement>(null);
+  const glowRef = useRef<HTMLCanvasElement>(null);
+  const lineRef = useRef<HTMLCanvasElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const settleTimer = useRef(0);
   const peekTimer = useRef(0);
@@ -131,7 +160,7 @@ export default function HeroMind() {
   const [value, setValue] = useState('');
   const [demo, setDemo] = useState<string | null>(null);
   const [demoOver, setDemoOver] = useState(false);
-  const [answer, setAnswer] = useState<{ result: SearchResult; question: string } | null>(null);
+  const [answer, setAnswer] = useState<Answer | null>(null);
   const [pointing, setPointing] = useState(false);
   /* The cluster being read, and where its card goes inside the hero */
   const [peek, setPeek] = useState<Peek | null>(null);
@@ -148,7 +177,7 @@ export default function HeroMind() {
       /* Mid-word, keep what is on screen rather than flashing a guess or a refusal */
       if (typing && result.kind !== 'found') return;
       reportMs(result.ms);
-      setAnswer(result.kind === 'empty' ? null : { result, question });
+      setAnswer(result.kind === 'empty' ? null : { result, question, settled: !typing });
     },
     [engine, reportMs],
   );
@@ -255,20 +284,36 @@ export default function HeroMind() {
 
   /* ---------- the field ---------- */
 
-  useEffect(() => {
+  /* Tell the field what it has to flow around */
+  const measure = useCallback(() => {
     const hero = heroRef.current;
     const column = columnRef.current;
     if (!field || !hero || !column) return;
-    const box = (element: Element) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      return { left: left + window.scrollX, top: top + window.scrollY, width, height };
-    };
-    const measure = () => field.setStage(box(hero), box(column));
-    measure();
+    field.setStage(
+      pageBox(hero),
+      pageBox(column),
+      [...hero.querySelectorAll('[data-obstacle]')].map(textBox),
+    );
+  }, [field]);
+
+  useEffect(() => {
+    if (field && glowRef.current && lineRef.current) {
+      field.attachBackdrop(glowRef.current, lineRef.current);
+    }
+  }, [field]);
+
+  useEffect(() => {
+    const hero = heroRef.current;
+    if (!hero) return;
     const observer = new ResizeObserver(measure);
     observer.observe(hero);
-    return () => observer.disconnect();
-  }, [field]);
+    /* Once the entrance animation has settled */
+    const settled = window.setTimeout(measure, 1500);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(settled);
+    };
+  }, [measure]);
 
   useEffect(() => {
     if (!field) return;
@@ -287,14 +332,11 @@ export default function HeroMind() {
     const hero = heroRef.current;
     const panel = panelRef.current;
     if (!field || !hero || !panel) return;
-    const box = (element: Element) => {
-      const { left, top, width, height } = element.getBoundingClientRect();
-      return { left: left + window.scrollX, top: top + window.scrollY, width, height };
-    };
+    const box = pageBox;
 
     const collect = () => {
       const card = hero.querySelector('[data-card]');
-      field.setAnswer(answer ? box(panel) : null);
+      measure();
       field.setClear(card ? [box(card)] : []);
       field.assemble(
         [...hero.querySelectorAll<HTMLElement>('[data-answer]')].map((sentence) => {
@@ -333,7 +375,7 @@ export default function HeroMind() {
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [field, answer, peek]);
+  }, [field, answer, peek, measure]);
 
   const overControl = (target: EventTarget) =>
     target instanceof Element && Boolean(target.closest('a, button, input, form, [data-answer]'));
@@ -418,6 +460,15 @@ export default function HeroMind() {
       }}
       onPointerUp={pick}
     >
+      {[glowRef, lineRef].map((ref, index) => (
+        <canvas
+          key={index}
+          ref={ref}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 -z-10 h-full w-full"
+        />
+      ))}
+
       <motion.div
         variants={container}
         initial="hidden"
@@ -426,7 +477,10 @@ export default function HeroMind() {
       >
         <div ref={columnRef}>
           <motion.div variants={item} className="mb-5 flex justify-center">
-            <div className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-[var(--accent-border)] bg-[var(--surface)] shadow-[0_10px_32px_rgba(0,200,150,0.14),var(--shadow-card)] sm:h-28 sm:w-28">
+            <div
+              data-obstacle
+              className="relative h-24 w-24 overflow-hidden rounded-full border-2 border-[var(--accent-border)] bg-[var(--surface)] shadow-[0_10px_32px_rgba(0,200,150,0.14),var(--shadow-card)] sm:h-28 sm:w-28"
+            >
               <Image
                 src="/images/adi-profile.png"
                 alt="Portrait of Adi"
@@ -441,6 +495,7 @@ export default function HeroMind() {
 
           <motion.h1
             variants={item}
+            data-obstacle
             className="mb-2 text-3xl font-bold tracking-tight text-[var(--text)] sm:text-5xl"
           >
             Hey, I&apos;m Adi
@@ -448,6 +503,7 @@ export default function HeroMind() {
 
           <motion.p
             variants={item}
+            data-obstacle
             className="mx-auto max-w-[20rem] text-[13px] font-medium leading-6 text-[var(--text-muted)] sm:max-w-2xl sm:text-base sm:leading-7"
           >
             Generative AI Engineer | RAG, AI Agents &amp; LLM Evaluation | Python, FastAPI, AWS
@@ -457,6 +513,7 @@ export default function HeroMind() {
             variants={item}
             onSubmit={submit}
             role="search"
+            data-obstacle
             className="mx-auto mt-7 flex w-full items-center gap-2 rounded-2xl border border-[var(--border-accent)] bg-white/90 px-4 py-3 shadow-[var(--shadow-card)] transition-[border-color,box-shadow] focus-within:border-[var(--accent-border)] focus-within:shadow-[0_0_0_4px_var(--accent-dim),var(--shadow-card)]"
           >
             <input
@@ -488,6 +545,7 @@ export default function HeroMind() {
 
           <motion.p
             variants={item}
+            data-obstacle
             className="mt-3 flex min-h-5 items-center justify-center gap-2 text-xs leading-5 text-[var(--text-muted)]"
           >
             {offline ? (
@@ -503,7 +561,11 @@ export default function HeroMind() {
             {statusLine(status, offline)}
           </motion.p>
 
-          <motion.div variants={item} className="mt-4 flex flex-wrap justify-center gap-2">
+          <motion.div
+            variants={item}
+            data-obstacle
+            className="mt-4 flex flex-wrap justify-center gap-2"
+          >
             {NAV_ITEMS.map(({ label, icon: Icon, question, color }) => (
               <button
                 key={label}
@@ -526,11 +588,10 @@ export default function HeroMind() {
               question={answer.question}
               offline={offline}
               lastMs={lastMs}
-              live={demo === null}
               onChat={() => goToChat(answer.question)}
             />
           ) : (
-            <motion.div variants={item}>
+            <motion.div variants={item} data-obstacle>
               <div className="flex flex-wrap justify-center gap-3">
                 <button
                   type="button"
@@ -563,6 +624,10 @@ export default function HeroMind() {
       </motion.div>
 
       {peek ? <PeekCard peek={peek} /> : null}
+
+      <p role="status" className="sr-only">
+        {answer?.settled && demo === null ? spoken(answer.result) : ''}
+      </p>
     </section>
   );
 }
@@ -612,7 +677,6 @@ function Answers({
   question,
   offline,
   lastMs,
-  live,
   onChat,
 }: {
   panelRef: React.RefObject<HTMLDivElement | null>;
@@ -620,7 +684,6 @@ function Answers({
   question: string;
   offline: boolean;
   lastMs: number | null;
-  live: boolean;
   onChat: () => void;
 }) {
   const { kind, hits, missing, unsupported } = result;
@@ -631,7 +694,11 @@ function Answers({
   )}&body=${encodeURIComponent(question)}`;
 
   return (
-    <div ref={panelRef} className="mx-auto max-w-[38rem] text-left" aria-live={live ? 'polite' : 'off'}>
+    <div
+      ref={panelRef}
+      data-obstacle
+      className="mx-auto max-w-[38rem] text-left"
+    >
       {absent && !refused ? (
         <p className="mb-4 rounded-2xl border border-[var(--border)] bg-white/85 px-4 py-2.5 text-sm text-[var(--text-sec)]">
           <strong className="font-semibold text-[var(--text)]">{absent}</strong> isn’t mentioned
@@ -696,7 +763,7 @@ function Answers({
           {lastMs === null ? '' : `, ${duration(lastMs)} on your device`}.{' '}
           {offline ? 'No connection needed.' : 'Turn off your Wi-Fi and ask again.'}
         </span>
-        {offline ? null : (
+        {offline || kind === 'private' ? null : (
           <button
             type="button"
             onClick={onChat}
